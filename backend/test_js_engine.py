@@ -17,7 +17,12 @@ except ImportError:
 
 client = TestClient(app)
 
-SAMPLES_DIR = os.path.join(os.path.dirname(__file__), "samples")
+PRIMARY_SAMPLES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "samples", "DO_NOT_RUN"))
+if os.path.exists(PRIMARY_SAMPLES_DIR):
+    SAMPLES_DIR = PRIMARY_SAMPLES_DIR
+else:
+    SAMPLES_DIR = os.path.join(os.path.dirname(__file__), "samples")
+
 SAFE_NPM_MANIFEST = os.path.join(SAMPLES_DIR, "npm_safe_package.json")
 MALICIOUS_NPM_MANIFEST = os.path.join(SAMPLES_DIR, "npm_malicious_postinstall.json")
 

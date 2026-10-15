@@ -21,8 +21,11 @@ def test_dynamic_sandbox():
     print(" [SUPPLYSHIELD] DYNAMIC DETONATION SANDBOX - TEST SUITE")
     print("=" * 70)
 
+    PRIMARY_SAMPLES_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "samples", "DO_NOT_RUN"))
+    SAMPLES_DIR = PRIMARY_SAMPLES_DIR if os.path.exists(PRIMARY_SAMPLES_DIR) else os.path.join(BASE_DIR, "samples")
+
     # Test 1: Safe Math Package
-    with open(os.path.join(BASE_DIR, "samples", "safe_math_pkg.py"), "r", encoding="utf-8") as f:
+    with open(os.path.join(SAMPLES_DIR, "safe_math_pkg.py"), "r", encoding="utf-8") as f:
         safe_code = f.read()
     
     print("\n[+] Detonating Sample 1: Safe Math Package...")
@@ -34,7 +37,7 @@ def test_dynamic_sandbox():
     print(f"    - Findings: {len(res_safe['dynamic_findings'])}")
 
     # Test 2: Credential Stealer (Hits .ssh & .env and tries network socket)
-    with open(os.path.join(BASE_DIR, "samples", "credential_stealer.py"), "r", encoding="utf-8") as f:
+    with open(os.path.join(SAMPLES_DIR, "credential_stealer.py"), "r", encoding="utf-8") as f:
         stealer_code = f.read() + "\nexfiltrate_credentials()"
 
     print("\n[+] Detonating Sample 2: Credential Stealer Backdoor...")
@@ -51,7 +54,7 @@ def test_dynamic_sandbox():
     # Test 3: Hanging Reverse Shell (Tests 3.0s Hard Watchdog Termination)
     hanging_code = """
 import time
-print('[MaliciousPayload] Attempting persistent reverse shell connection to 194.26.29.112:4444...')
+print('[MaliciousPayload] Attempting persistent reverse shell connection to 203.0.113.194:4444...')
 while True:
     time.sleep(1)
 """

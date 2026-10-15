@@ -9,15 +9,14 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.0-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Status-Audited%20%26%20Hardened-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square" />
-  <img src="https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square" />
-  <img src="https://img.shields.io/badge/Tests-83%2F83%20Passing%20(100%25)-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Accuracy-94.44%25-success?style=flat-square" />
-  <img src="https://img.shields.io/badge/Recall-90.91%25-success?style=flat-square" />
-  <img src="https://img.shields.io/badge/MITRE%20ATT%26CK-Mapped-red?style=flat-square" />
-  <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" />
+  <a href="https://github.com/sakshisharma001/SupplyShield/actions/workflows/supplyshield-security-audit.yml">
+    <img src="https://github.com/sakshisharma001/SupplyShield/actions/workflows/supplyshield-security-audit.yml/badge.svg" alt="CI Security Audit" />
+  </a>
+  <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="MIT License" />
+  </a>
+  <img src="https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
 </p>
 
 ---
@@ -179,58 +178,26 @@ Open **http://127.0.0.1:8000/dashboard** in your browser.
 ### 5. Run a CLI Security Scan
 ```bash
 # Scan a safe math utility (passes with exit code 0)
-python backend/cli.py scan backend/samples/safe_math_pkg.py --fail-on CRITICAL
+python backend/cli.py scan samples/DO_NOT_RUN/safe_math_pkg.py --fail-on CRITICAL
 
 # Scan an obfuscated backdoor (blocks with exit code 1)
-python backend/cli.py scan backend/samples/obfuscated_backdoor.py --fail-on CRITICAL
+python backend/cli.py scan samples/DO_NOT_RUN/obfuscated_backdoor.py --fail-on CRITICAL
 ```
 
 ---
 
-## 🧪 Project Directory Map
+## 📁 Project Structure
 
 ```
 SupplyShield/
-├── AUDIT.md                             # Pre-hardening vulnerability audit
-├── THREAT_MODEL.md                      # Formal security boundaries & threat model
-├── LIMITATIONS.md                       # Honest documentation of sandbox boundaries
-├── VIVA_PREP.md                         # 27-question viva defense & interview guide
-├── REPORT.md                            # Senior security engineer final report
-├── README.md                            # Primary documentation
-├── requirements.txt                     # Python dependencies
-├── .github/
-│   └── workflows/
-│       └── supplyshield-security-audit.yml  # GitHub Actions CI workflow (Tests + Benchmarks)
-├── benchmarks/
-│   ├── build_dataset.py                 # Generates 50 benign + 22 malicious samples
-│   ├── evaluate.py                      # Empirical benchmark runner
-│   ├── RESULTS.md                       # Auto-generated benchmark results
-│   └── samples/
-│       ├── benign/                      # 50 clean real-world Python packages
-│       └── malicious/                   # 22 distinct attack vector samples
-├── backend/
-│   ├── main.py                          # FastAPI gateway + rate limiter
-│   ├── config.py                        # Hardened security configuration
-│   ├── database.py                      # SQLite audit ledger
-│   ├── cli.py                           # DevSecOps command line scanner
-│   ├── rules.json                       # Enterprise custom policy rules
-│   ├── run_tests.py                     # Master test runner
-│   ├── api/
-│   │   ├── routes_scan.py               # REST API endpoints + size bounds + API key
-│   │   └── websocket_feed.py            # Live SOC telemetry broadcaster
-│   ├── engine/
-│   │   ├── ast_analyzer.py              # AST static taint engine (alias, bidi, const)
-│   │   ├── sandbox.py                   # Dynamic sandbox (Docker + PEP 578 host)
-│   │   ├── risk_scorer.py               # Composite scoring + MITRE ATT&CK mapper
-│   │   ├── custom_rules.py              # Policy rule evaluator
-│   │   ├── javascript_analyzer.py       # npm package.json lifecycle scanner
-│   │   └── report_generator.py          # HTML/JSON generator with XSS escaping
-│   ├── samples/                         # Malware test presets
-│   └── test_*.py                        # 14 test suites (83 tests, 100% passing)
-└── frontend/
-    ├── index.html                       # SOC Dashboard interface
-    ├── styles.css                       # Glassmorphic dark/light UI tokens
-    └── app.js                           # Frontend controller with XSS escaping
+├── .github/          # CI/CD security audit workflows, issue templates, and PR template
+├── backend/          # FastAPI REST gateway, AST static engine, dynamic sandbox, and risk scorer
+├── benchmarks/       # Empirical evaluation runner and 72-package benchmark dataset
+├── docs/             # Usability testing protocol, presentation pitch scripts, and screenshots
+├── frontend/         # SOC dashboard and beginner-friendly user interface
+├── samples/          # Sanitized, inert educational test fixtures (DO_NOT_RUN)
+├── scripts/          # Operational utilities for repo setup, demo reset, and offline health check
+└── tests_frontend/   # Standalone Node.js unit tests for the dashboard UI
 ```
 
 ---

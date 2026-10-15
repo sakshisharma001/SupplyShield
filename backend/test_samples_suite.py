@@ -15,12 +15,18 @@ if CURRENT_DIR not in sys.path:
 
 from engine.ast_analyzer import analyze_source_ast
 
-SAMPLES_DIR = os.path.join(CURRENT_DIR, "samples")
+PRIMARY_SAMPLES_DIR = os.path.abspath(os.path.join(CURRENT_DIR, "..", "samples", "DO_NOT_RUN"))
+if os.path.exists(PRIMARY_SAMPLES_DIR):
+    SAMPLES_DIR = PRIMARY_SAMPLES_DIR
+else:
+    SAMPLES_DIR = os.path.join(CURRENT_DIR, "samples")
 
 
 def load_sample(filename: str) -> str:
     """Load a sample file's source code."""
     filepath = os.path.join(SAMPLES_DIR, filename)
+    if not os.path.exists(filepath):
+        filepath = os.path.join(CURRENT_DIR, "samples", filename)
     with open(filepath, "r", encoding="utf-8") as f:
         return f.read()
 

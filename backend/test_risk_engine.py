@@ -19,12 +19,14 @@ if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
         pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PRIMARY_SAMPLES_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "samples", "DO_NOT_RUN"))
+SAMPLES_DIR = PRIMARY_SAMPLES_DIR if os.path.exists(PRIMARY_SAMPLES_DIR) else os.path.join(BASE_DIR, "samples")
 
 def run_end_to_end_test():
     samples = [
-        ("Safe Math Package", os.path.join(BASE_DIR, "samples", "safe_math_pkg.py")),
-        ("Obfuscated Backdoor", os.path.join(BASE_DIR, "samples", "obfuscated_backdoor.py")),
-        ("Credential Stealer", os.path.join(BASE_DIR, "samples", "credential_stealer.py"))
+        ("Safe Math Package", os.path.join(SAMPLES_DIR, "safe_math_pkg.py")),
+        ("Obfuscated Backdoor", os.path.join(SAMPLES_DIR, "obfuscated_backdoor.py")),
+        ("Credential Stealer", os.path.join(SAMPLES_DIR, "credential_stealer.py"))
     ]
     
     print("=" * 75)

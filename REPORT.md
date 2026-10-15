@@ -170,7 +170,7 @@ Audited against standard Chrome DevTools / Lighthouse metrics for the dashboard:
 1. Click **"HTML Report"**: Opens print-ready compliance report in a new tab; explain that all scanned snippets are escaped with `html.escape()` to prevent Stored XSS.
 2. Click **"Copy CLI"**: Paste into terminal to demonstrate CLI scanner:
    ```bash
-   python backend/cli.py scan backend/samples/obfuscated_backdoor.py --fail-on CRITICAL
+   python backend/cli.py scan samples/DO_NOT_RUN/obfuscated_backdoor.py --fail-on CRITICAL
    ```
    Show exit code `1` blocking the build.
 

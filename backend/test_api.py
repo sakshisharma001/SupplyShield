@@ -40,9 +40,12 @@ def test_health_endpoint():
     print("  [PASSED] /api/health endpoint verified with all engines active.")
 
 
+PRIMARY_SAMPLES_DIR = os.path.abspath(os.path.join(CURRENT_DIR, "..", "samples", "DO_NOT_RUN"))
+SAMPLES_DIR = PRIMARY_SAMPLES_DIR if os.path.exists(PRIMARY_SAMPLES_DIR) else os.path.join(CURRENT_DIR, "samples")
+
 def test_scan_code_safe_pkg():
     """Verify /api/scan/code correctly scans clean math package."""
-    sample_path = os.path.join(CURRENT_DIR, "samples", "safe_math_pkg.py")
+    sample_path = os.path.join(SAMPLES_DIR, "safe_math_pkg.py")
     with open(sample_path, "r", encoding="utf-8") as f:
         safe_code = f.read()
 
@@ -62,7 +65,7 @@ def test_scan_code_safe_pkg():
 
 def test_scan_code_malicious_backdoor():
     """Verify /api/scan/code detects obfuscated backdoor and assigns CRITICAL verdict."""
-    sample_path = os.path.join(CURRENT_DIR, "samples", "obfuscated_backdoor.py")
+    sample_path = os.path.join(SAMPLES_DIR, "obfuscated_backdoor.py")
     with open(sample_path, "r", encoding="utf-8") as f:
         malicious_code = f.read()
 
@@ -82,7 +85,7 @@ def test_scan_code_malicious_backdoor():
 
 def test_scan_package_file_upload():
     """Verify /api/scan/package accepts multipart file upload and scans successfully."""
-    sample_path = os.path.join(CURRENT_DIR, "samples", "credential_stealer.py")
+    sample_path = os.path.join(SAMPLES_DIR, "credential_stealer.py")
     with open(sample_path, "rb") as f:
         response = client.post(
             "/api/scan/package",

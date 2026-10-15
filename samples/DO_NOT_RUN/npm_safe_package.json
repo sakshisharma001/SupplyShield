@@ -1,0 +1,12 @@
+{
+  "name": "safe-string-formatter",
+  "version": "1.0.0",
+  "description": "Standard string formatting utility without lifecycle install hooks",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.js"
+  },
+  "keywords": ["string", "formatter", "utility"],
+  "author": "SupplyShield Test Fixtures",
+  "license": "MIT"
+}

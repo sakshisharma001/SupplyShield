@@ -214,7 +214,14 @@ if os.path.exists(FRONTEND_DIR):
 
 @app.get("/", tags=["General"])
 async def root():
-    return RedirectResponse(url="/dashboard")
+    return {
+        "status": "ONLINE",
+        "service": "SupplyShield Security Gateway",
+        "version": settings.APP_VERSION,
+        "environment": settings.ENVIRONMENT,
+        "dashboard": "/dashboard",
+        "docs": "/docs" if settings.DEBUG else "disabled"
+    }
 
 
 
