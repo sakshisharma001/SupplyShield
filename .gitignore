@@ -30,7 +30,10 @@ MANIFEST
 venv/
 env/
 ENV/
+.venv/
 .env
+.env.*
+!.env.example
 
 # Node.js
 node_modules/
@@ -39,17 +42,35 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# Logs & Audit dumps
+*.log
+logs/
+
+# Test coverage & Pytest cache
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Report outputs & scratch artifacts
+reports/
+report_output/
+scratch/
+supplyshield_env_*
+
 # OS specific files
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# SQLite databases & temp execution environments
+# SQLite databases & Local audit stores
+*.sqlite
 *.sqlite3
 *.db
-supplyshield_env_*
+supplyshield_audit.db
 
-# Personal Study Notes & Local Plans
+# Personal Study Notes & Local Preparation Artifacts
 PLACEMENT_STUDY_NOTES.md
 SUPPLYSHIELD_TECHNICAL_DEEP_DIVE.md
-
+FINAL_PPT_TEXT_SCRIPT.md
