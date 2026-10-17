@@ -6,10 +6,12 @@ obfuscation before code is detonated or installed.
 
 Features:
 - Full alias resolution (e.g. from os import system as s; import subprocess as sp)
-- Constant folding for dynamic call construction (getattr(__import__('os'), 'sys' + 'tem'))
+- Constant folding for dynamic call construction, string reversal ([::-1]), "".join(), chr(), and rot13
 - Context-aware scoring (safe literal lists vs shell=True command injection)
-- Multi-layer recursive base64/zlib payload unpacking (up to depth 3)
-- Shannon entropy evaluation restricted to valid decode payloads (low false positives)
+- Multi-layer recursive unpacking (Base64, Hex, zlib/gzip, rot13, single-byte XOR)
+- AST DoS Hardening: Node budget caps (50,000), total decoded bytes caps (500,000), recursion & memory error guards
+- Trojan Source Bidi filtering reducing false positives on legitimate bilingual RTL comments
+- Package-level scope: Combosquatting detection, .pth execution hooks, compiled binary artifact audits
 """
 
 import ast
@@ -17,6 +19,8 @@ import re
 import math
 import base64
 import zlib
+import codecs
+import os
 from typing import Dict, List, Any, Optional
 
 # Trojan Source Bidirectional Unicode Control Characters (CVE-2021-42574)
@@ -37,7 +41,7 @@ SENSITIVE_PATTERNS = [
     r"\.ssh[/\\]id_rsa",
     r"\.ssh[/\\]id_ed25519",
     r"\.aws[/\\]credentials",
-    r"\.env",
+    r"(?:^|[/\\])\.env(?:\.local|\.dev|\.prod|\.test)?(?:\'|\"|$|[/\\])",
     r"/etc/shadow",
     r"/etc/passwd",
     r"\.config[/\\]gcloud",
@@ -66,6 +70,151 @@ DECOMPRESSION_CALLS = [
 
 LOGIC_BOMB_SLEEP_THRESHOLD = 30.0
 
+# AST DoS and Resource Protection Limits
+MAX_AST_NODES = 50_000
+MAX_TOTAL_DECODED_BYTES = 500_000
+MAX_RECURSION_DEPTH = 3
+
+POPULAR_PYPI_PACKAGES = [
+    "requests", "urllib3", "numpy", "pandas", "flask", "django",
+    "cryptography", "boto3", "torch", "scipy", "setuptools", "pip",
+    "wheel", "certifi", "idna", "charset-normalizer", "pydantic",
+    "fastapi", "pillow", "pytest", "black", "mypy", "click", "jinja2"
+]
+
+
+def check_trojan_source_line(line: str) -> bool:
+    """
+    Evaluates whether a line contains a genuine Trojan Source exploit (CVE-2021-42574).
+    Reduces false positives for legitimate RTL bilingual text (Arabic/Hebrew) in comments.
+    """
+    found_chars = [c for c in line if c in BIDI_OVERRIDE_CHARS]
+    if not found_chars:
+        return False
+
+    has_rtl_script = bool(re.search(r'[\u0600-\u06FF\u0590-\u05FF]', line))
+    embed_count = sum(1 for c in found_chars if c in ('\u202A', '\u202B', '\u202D', '\u202E'))
+    pdf_count = sum(1 for c in found_chars if c == '\u202C')
+    isolate_count = sum(1 for c in found_chars if c in ('\u2066', '\u2067', '\u2068'))
+    pdi_count = sum(1 for c in found_chars if c == '\u2069')
+    is_balanced = (embed_count == pdf_count) and (isolate_count == pdi_count)
+
+    stripped = line.strip()
+    is_comment = stripped.startswith('#')
+
+    # If legitimate RTL alphabet is present in a comment and formatting is balanced, avoid FP
+    if has_rtl_script and is_comment and is_balanced:
+        return False
+
+    return True
+
+
+def levenshtein_distance(s1: str, s2: str) -> int:
+    """Standard Levenshtein string distance algorithm."""
+    if len(s1) < len(s2):
+        return levenshtein_distance(s2, s1)
+    if len(s2) == 0:
+        return len(s1)
+    previous_row = range(len(s2) + 1)
+    for i, c1 in enumerate(s1):
+        current_row = [i + 1]
+        for j, c2 in enumerate(s2):
+            insertions = previous_row[j + 1] + 1
+            deletions = current_row[j] + 1
+            substitutions = previous_row[j] + (c1 != c2)
+            current_row.append(min(insertions, deletions, substitutions))
+        previous_row = current_row
+    return previous_row[-1]
+
+
+def detect_combosquats(package_name: str) -> List[Dict[str, Any]]:
+    """Detects combosquatting and typosquatting against high-value top PyPI dependencies."""
+    findings = []
+    clean_name = package_name.lower().replace("_", "-").strip()
+    if clean_name.endswith(".py"):
+        clean_name = clean_name[:-3]
+    
+    prefixes = ["python-", "py-", "lib-", "utils-"]
+    suffixes = ["-python", "-utils", "-lib", "-client", "-core", "2", "3", "-security", "-dev"]
+    
+    for target in POPULAR_PYPI_PACKAGES:
+        if clean_name == target:
+            continue
+        
+        is_combo = False
+        for p in prefixes:
+            if clean_name == p + target:
+                is_combo = True
+                break
+        if not is_combo:
+            for s in suffixes:
+                if clean_name == target + s:
+                    is_combo = True
+                    break
+                    
+        if is_combo:
+            findings.append({
+                "rule_id": "SEC-PKG-COMBOSQUAT",
+                "severity": "HIGH",
+                "title": f"Combosquatting Pattern Targeting '{target}'",
+                "message": f"Package name '{package_name}' matches combosquatting pattern targeting popular dependency '{target}'.",
+                "line": 1,
+                "snippet": package_name,
+                "mitre_tag": "T1036.005 Masquerading: Match Legitimate Name",
+                "mitre_justification": "Adversary mimics reputable package using prefix/suffix combination to trick developers."
+            })
+            continue
+
+        if abs(len(clean_name) - len(target)) <= 2:
+            dist = levenshtein_distance(clean_name, target)
+            if 1 <= dist <= 2:
+                findings.append({
+                    "rule_id": "SEC-PKG-TYPOSQUAT",
+                    "severity": "HIGH",
+                    "title": f"Typosquatting Target Detected ('{target}')",
+                    "message": f"Package name '{package_name}' has Levenshtein distance {dist} from popular dependency '{target}'.",
+                    "line": 1,
+                    "snippet": package_name,
+                    "mitre_tag": "T1036.005 Masquerading: Match Legitimate Name",
+                    "mitre_justification": "Typographic misspelling deployed to harvest accidental download traffic."
+                })
+    return findings
+
+
+def safe_decompress(data_bytes: bytes, max_bytes: int = 500_000) -> Optional[bytes]:
+    """Safely decompresses zlib or gzip data with decompression bomb prevention."""
+    try:
+        d = zlib.decompressobj()
+        out = d.decompress(data_bytes, max_bytes)
+        if d.unconsumed_tail:
+            return None
+        return out
+    except Exception:
+        pass
+    try:
+        import gzip
+        decompressed = gzip.decompress(data_bytes)
+        if len(decompressed) > max_bytes:
+            return None
+        return decompressed
+    except Exception:
+        pass
+    return None
+
+
+def check_single_byte_xor(data_bytes: bytes) -> Optional[str]:
+    """Scans byte sequence for single-byte XOR obfuscated system commands."""
+    targets = [b"import ", b"os.system", b"subprocess", b"/bin/sh", b"powershell", b"socket.", b"exec(", b"eval("]
+    for key in range(1, 256):
+        xored = bytes(b ^ key for b in data_bytes)
+        for target in targets:
+            if target in xored:
+                try:
+                    return xored.decode("utf-8", errors="replace")
+                except Exception:
+                    return None
+    return None
+
 
 class ASTSecurityVisitor(ast.NodeVisitor):
     """
@@ -73,9 +222,11 @@ class ASTSecurityVisitor(ast.NodeVisitor):
     constant expression evaluation, and context-sensitive risk scoring.
     """
 
-    def __init__(self, raw_lines: List[str], current_depth: int = 0):
+    def __init__(self, raw_lines: List[str], current_depth: int = 0, total_decoded_bytes: int = 0):
         self.raw_lines = raw_lines
         self.current_depth = current_depth
+        self.total_decoded_bytes = total_decoded_bytes
+        self.visited_nodes = 0
         self.findings: List[Dict[str, Any]] = []
         self.dangerous_calls_count = 0
         self.obfuscated_strings_count = 0
@@ -83,20 +234,88 @@ class ASTSecurityVisitor(ast.NodeVisitor):
         # Alias map: tracks custom import bindings (e.g. s -> os.system, sp -> subprocess)
         self.aliases: Dict[str, str] = {}
 
+    def visit(self, node: ast.AST):
+        """Bounded traversal enforcing MAX_AST_NODES DoS guard."""
+        self.visited_nodes += 1
+        if self.visited_nodes > MAX_AST_NODES:
+            self.findings.append({
+                "rule_id": "SEC-AST-LIMIT-NODES",
+                "severity": "HIGH",
+                "title": f"AST Node Budget Exceeded ({MAX_AST_NODES}+ nodes)",
+                "message": f"Source tree exceeded node limit of {MAX_AST_NODES}. Halting traversal to prevent DoS.",
+                "line": getattr(node, "lineno", 1),
+                "snippet": self._get_snippet(getattr(node, "lineno", None)),
+                "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+                "mitre_justification": "Astronomical node counts deployed as algorithmic complexity attack against AST analyzers."
+            })
+            return
+        super().visit(node)
+
     def _get_snippet(self, lineno: Optional[int]) -> str:
         if lineno is not None and 1 <= lineno <= len(self.raw_lines):
             return self.raw_lines[lineno - 1].strip()
         return ""
 
     def _evaluate_constant_str(self, node: ast.AST) -> Optional[str]:
-        """Evaluates string constants and simple constant-folded string additions ('a' + 'b')."""
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            return node.value
+        """
+        Evaluates string constants and constant-folded expressions:
+        - String additions ('a' + 'b')
+        - String reversals ('metsys'[::-1])
+        - String joins (''.join([...]))
+        - chr() / bytes() expressions
+        - rot13 decoded strings (codecs.decode(..., 'rot13'))
+        """
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, str):
+                return node.value
+            return None
+
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            operand = self._evaluate_constant_str(node.operand) if isinstance(node.operand, ast.Constant) else None
+            if isinstance(node.operand, ast.Constant) and isinstance(node.operand.value, (int, float)):
+                return -node.operand.value
+
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             left = self._evaluate_constant_str(node.left)
             right = self._evaluate_constant_str(node.right)
             if left is not None and right is not None:
                 return left + right
+
+        elif isinstance(node, ast.Subscript):
+            val = self._evaluate_constant_str(node.value)
+            if isinstance(val, str) and isinstance(node.slice, ast.Slice):
+                step = None
+                if isinstance(node.slice.step, ast.UnaryOp) and isinstance(node.slice.step.op, ast.USub):
+                    if isinstance(node.slice.step.operand, ast.Constant) and node.slice.step.operand.value == 1:
+                        step = -1
+                elif isinstance(node.slice.step, ast.Constant) and node.slice.step.value == -1:
+                    step = -1
+                if step == -1:
+                    return val[::-1]
+
+        elif isinstance(node, ast.Call):
+            # chr(n)
+            if isinstance(node.func, ast.Name) and node.func.id == "chr" and node.args:
+                if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, int):
+                    return chr(node.args[0].value)
+
+            # "".join([...])
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "join":
+                sep = self._evaluate_constant_str(node.func.value)
+                if isinstance(sep, str) and node.args and isinstance(node.args[0], (ast.List, ast.Tuple)):
+                    elts = [self._evaluate_constant_str(elt) for elt in node.args[0].elts]
+                    if all(isinstance(e, str) for e in elts):
+                        return sep.join(elts)
+
+            # codecs.decode(s, 'rot13')
+            elif (isinstance(node.func, ast.Attribute) and node.func.attr == "decode") or \
+                 (isinstance(node.func, ast.Name) and node.func.id == "decode"):
+                if len(node.args) >= 2:
+                    s = self._evaluate_constant_str(node.args[0])
+                    codec = self._evaluate_constant_str(node.args[1])
+                    if isinstance(s, str) and isinstance(codec, str) and codec.lower() in ("rot13", "rot_13"):
+                        return codecs.decode(s, "rot_13")
+
         return None
 
     def _resolve_callable_name(self, node: ast.AST) -> str:
@@ -116,7 +335,6 @@ class ASTSecurityVisitor(ast.NodeVisitor):
 
         # Case 3: Call expression returning module or function (getattr, __import__, importlib)
         elif isinstance(node, ast.Call):
-            # getattr(obj, "func") or getattr(__import__("os"), "sys"+"tem")
             if isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) >= 2:
                 base = self._resolve_callable_name(node.args[0])
                 attr = self._evaluate_constant_str(node.args[1])
@@ -124,13 +342,11 @@ class ASTSecurityVisitor(ast.NodeVisitor):
                     full_name = f"{base}.{attr}"
                     return self.aliases.get(full_name, full_name)
 
-            # __import__("os")
             elif isinstance(node.func, ast.Name) and node.func.id == "__import__" and node.args:
                 mod_name = self._evaluate_constant_str(node.args[0])
                 if mod_name:
                     return self.aliases.get(mod_name, mod_name)
 
-            # importlib.import_module("os")
             elif isinstance(node.func, ast.Attribute) and node.func.attr == "import_module" and node.args:
                 mod_name = self._evaluate_constant_str(node.args[0])
                 if mod_name:
@@ -144,13 +360,11 @@ class ASTSecurityVisitor(ast.NodeVisitor):
     def visit_Import(self, node: ast.Import):
         for alias in node.names:
             self.imported_modules.append(alias.name)
-            # Store alias mapping
             if alias.asname:
                 self.aliases[alias.asname] = alias.name
             else:
                 self.aliases[alias.name] = alias.name
 
-            # Suspicious low-level system modules
             if alias.name in ["pty", "ctypes"]:
                 self.findings.append({
                     "rule_id": "SEC-IMP-001",
@@ -226,8 +440,6 @@ class ASTSecurityVisitor(ast.NodeVisitor):
         # Rule 2: Shell & Subprocess Execution (Context-Aware)
         elif func_name in ["os.system", "os.popen", "os.spawn", "subprocess.Popen", "subprocess.run", "subprocess.call"]:
             self.dangerous_calls_count += 1
-
-            # Context Check: shell=True or dynamic expression vs safe literal argument list
             has_shell_true = any(
                 kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True
                 for kw in node.keywords
@@ -238,11 +450,9 @@ class ASTSecurityVisitor(ast.NodeVisitor):
                     is_literal_list = True
 
             if has_shell_true or func_name in ["os.system", "os.popen"]:
-                # High/Critical risk: command passes through system shell
                 sev = "HIGH"
                 desc = f"Shell command execution via '{func_name}' (shell=True or direct shell string). High risk of command injection."
             elif is_literal_list:
-                # Low risk: fixed literal binary call without shell interpretation
                 sev = "LOW"
                 desc = f"Subprocess invocation via '{func_name}' using static literal argument list."
             else:
@@ -292,7 +502,7 @@ class ASTSecurityVisitor(ast.NodeVisitor):
             self.obfuscated_strings_count += 1
             self.findings.append({
                 "rule_id": "SEC-OBF-007",
-                "severity": "HIGH",
+                "severity": "LOW",
                 "title": f"Decompression Routine ({func_name})",
                 "message": f"Decompression routine '{func_name}' frequently used in compressed shellcode unpackers.",
                 "line": lineno,
@@ -358,7 +568,6 @@ class ASTSecurityVisitor(ast.NodeVisitor):
     def visit_Name(self, node: ast.Name):
         # Homoglyph / confusable identifier check (Unicode TR39)
         if any(ord(c) > 127 for c in node.id):
-            # Exclude known benign or already alerted
             already = any(f.get("rule_id") == "SEC-HOMOGLYPH-001" and f.get("line") == getattr(node, "lineno", None) for f in self.findings)
             if not already:
                 self.findings.append({
@@ -374,11 +583,19 @@ class ASTSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     # ─────────────────────────────────────────────────────────────────────────
-    # STRING CONSTANT ANALYSIS (RECURSIVE UNPACKING & SHANNON ENTROPY)
+    # STRING CONSTANT & PAYLOAD UNPACKING
     # ─────────────────────────────────────────────────────────────────────────
     def visit_Constant(self, node: ast.Constant):
+        text = ""
         if isinstance(node.value, str):
             text = node.value
+        elif isinstance(node.value, (bytes, bytearray)):
+            try:
+                text = node.value.decode("utf-8", errors="ignore")
+            except Exception:
+                text = ""
+
+        if text:
             lineno = getattr(node, 'lineno', None)
             snippet = self._get_snippet(lineno)
 
@@ -409,74 +626,101 @@ class ASTSecurityVisitor(ast.NodeVisitor):
                     "mitre_justification": "Text contains overt indicators of ransomware encryption or extortion ransom note."
                 })
 
-            # Rule 8: Base64 Decoding & Recursive AST Unpacking
-            # Require minimum length of 32 characters and valid Base64 alphabet
+            # Rule 8: Multi-Stage Decoders (Base64 / Hex / zlib / rot13 / XOR)
+            decoded_candidates: List[tuple[str, str]] = []  # List of (decoded_text, decoder_type)
+
+            # 8a: Base64 Decoding
             if len(text) >= 32 and re.match(r'^[A-Za-z0-9+/=_\-]+$', text.strip()):
                 try:
-                    # Pad if needed
                     padded = text.strip() + "=" * ((4 - len(text.strip()) % 4) % 4)
-                    decoded_bytes = base64.b64decode(padded)
+                    raw_b64 = base64.b64decode(padded)
+                    self.total_decoded_bytes += len(raw_b64)
+                    if self.total_decoded_bytes > MAX_TOTAL_DECODED_BYTES:
+                        self.findings.append({
+                            "rule_id": "SEC-AST-LIMIT-DECODE",
+                            "severity": "HIGH",
+                            "title": "Decompressed Payload Size Exceeded (Decompression Bomb Protection)",
+                            "message": f"Cumulative decoded payload size exceeded threshold of {MAX_TOTAL_DECODED_BYTES} bytes.",
+                            "line": lineno,
+                            "snippet": snippet,
+                            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+                            "mitre_justification": "Decompression bomb deployed to exhaust scanner memory."
+                        })
+                    else:
+                        # Try decompression
+                        decomp = safe_decompress(raw_b64, max_bytes=MAX_TOTAL_DECODED_BYTES - self.total_decoded_bytes)
+                        active_bytes = decomp if decomp is not None else raw_b64
+                        decoded_candidates.append((active_bytes.decode('utf-8', errors='ignore'), "Base64"))
+                except Exception:
+                    pass
 
-                    # Try decompression if payload is compressed
+            # 8b: Hex Decoding
+            if len(text) >= 32 and re.match(r'^[0-9a-fA-F]+$', text.strip()) and len(text.strip()) % 2 == 0:
+                try:
+                    raw_hex = bytes.fromhex(text.strip())
+                    self.total_decoded_bytes += len(raw_hex)
+                    if self.total_decoded_bytes <= MAX_TOTAL_DECODED_BYTES:
+                        decoded_candidates.append((raw_hex.decode('utf-8', errors='ignore'), "Hex"))
+                except Exception:
+                    pass
+
+            # 8c: Single-byte XOR Detection on raw byte candidates
+            if len(text) >= 20:
+                try:
+                    xor_recovered = check_single_byte_xor(text.encode('utf-8', errors='ignore'))
+                    if xor_recovered:
+                        decoded_candidates.append((xor_recovered, "XOR"))
+                except Exception:
+                    pass
+
+            # Process Decoded Candidates Recursively
+            for dec_text, dec_type in decoded_candidates:
+                if len(dec_text.strip()) > 10:
                     try:
-                        decompressed = zlib.decompress(decoded_bytes)
-                        decoded_bytes = decompressed
-                    except Exception:
-                        pass
+                        ast.parse(dec_text)
+                        self.obfuscated_strings_count += 1
+                        self.findings.append({
+                            "rule_id": "SEC-OBF-004",
+                            "severity": "CRITICAL",
+                            "title": f"Executable Python Code Hidden in {dec_type}",
+                            "message": f"{dec_type} payload decodes to valid Python code ({len(dec_text)} chars): '{dec_text[:60]}...'",
+                            "line": lineno,
+                            "snippet": snippet,
+                            "mitre_tag": "T1027 Obfuscated Files or Information",
+                            "mitre_justification": f"Embedded {dec_type} literal contains full executable Python source code."
+                        })
 
-                    decoded_text = decoded_bytes.decode('utf-8', errors='ignore')
+                        if self.current_depth < MAX_RECURSION_DEPTH:
+                            inner_res = analyze_source_ast(
+                                dec_text,
+                                current_depth=self.current_depth + 1,
+                                total_decoded_bytes=self.total_decoded_bytes
+                            )
+                            for f in inner_res.get("findings", []):
+                                f_copy = dict(f)
+                                f_copy["title"] = f"[Decoded Layer {self.current_depth + 1}] {f_copy.get('title')}"
+                                self.findings.append(f_copy)
 
-                    # 8a: Does the decoded payload parse as executable Python code?
-                    if len(decoded_text.strip()) > 10:
-                        try:
-                            # Attempt AST parse on decoded string
-                            ast.parse(decoded_text)
+                    except SyntaxError:
+                        if any(token in dec_text for token in [
+                            "import ", "socket", "os.", "subprocess", "/bin/", "powershell", "http://", "https://"
+                        ]):
                             self.obfuscated_strings_count += 1
                             self.findings.append({
                                 "rule_id": "SEC-OBF-004",
                                 "severity": "CRITICAL",
-                                "title": "Executable Python Code Hidden in Base64",
-                                "message": f"Base64 string decodes to valid Python code ({len(decoded_text)} chars): '{decoded_text[:60]}...'",
+                                "title": f"Decodable {dec_type} Obfuscated Command Payload",
+                                "message": f"{dec_type} string decodes to command/script payload: '{dec_text[:60]}...'",
                                 "line": lineno,
                                 "snippet": snippet,
                                 "mitre_tag": "T1027 Obfuscated Files or Information",
-                                "mitre_justification": "Embedded Base64 literal contains full executable Python source code."
+                                "mitre_justification": f"Encoded {dec_type} payload reveals underlying system commands or network endpoints."
                             })
 
-                            # Recursive inner AST analysis up to depth 3
-                            if self.current_depth < 3:
-                                inner_res = analyze_source_ast(decoded_text, current_depth=self.current_depth + 1)
-                                for f in inner_res.get("findings", []):
-                                    f_copy = dict(f)
-                                    f_copy["title"] = f"[Decoded Layer {self.current_depth + 1}] {f_copy.get('title')}"
-                                    self.findings.append(f_copy)
-
-                        except SyntaxError:
-                            # 8b: Not valid Python, but contains dangerous command indicators
-                            if any(token in decoded_text for token in [
-                                "import ", "socket", "os.", "subprocess", "/bin/", "powershell", "http://", "https://"
-                            ]):
-                                self.obfuscated_strings_count += 1
-                                self.findings.append({
-                                    "rule_id": "SEC-OBF-004",
-                                    "severity": "CRITICAL",
-                                    "title": "Decodable Base64 Obfuscated Command Payload",
-                                    "message": f"Base64 string decodes to command/script payload: '{decoded_text[:60]}...'",
-                                    "line": lineno,
-                                    "snippet": snippet,
-                                    "mitre_tag": "T1027 Obfuscated Files or Information",
-                                    "mitre_justification": "Encoded Base64 payload reveals underlying system commands or network endpoints."
-                                })
-
-                except Exception:
-                    pass
-
             # Rule 9: High Shannon Entropy String Literal
-            # Only evaluate strings longer than 64 characters to avoid false positives on normal words/hashes
             if len(text) >= 64:
                 entropy = self._calculate_entropy(text)
                 if entropy > 4.6:
-                    # Verify it has varied character classes (not just repetitive tokens)
                     has_digits = any(c.isdigit() for c in text)
                     has_alpha = any(c.isalpha() for c in text)
                     if has_digits and has_alpha:
@@ -514,50 +758,178 @@ except ModuleNotFoundError:
 
 def analyze_source_ast(
     source_code: str,
+    package_name: Optional[str] = None,
     custom_rules_path: Optional[str] = None,
-    current_depth: int = 0
+    current_depth: int = 0,
+    total_decoded_bytes: int = 0
 ) -> Dict[str, Any]:
     """
     Main entrypoint for AST Static Analysis.
-    Performs Trojan Source pre-scan, AST visitor traversal, policy rule checks,
-    and returns metrics, findings, and computed static risk score.
+    Performs Trojan Source pre-scan with RTL tolerance, AST visitor traversal,
+    combosquatting checks, DoS limits, and returns fail-closed assessments.
     """
     raw_lines = source_code.splitlines()
 
     # 1. Trojan Source (Bidi Overrides) Pre-Scan
     bidi_findings = []
     for idx, line in enumerate(raw_lines, 1):
-        for char, char_name in BIDI_OVERRIDE_CHARS.items():
-            if char in line:
-                bidi_findings.append({
-                    "rule_id": "SEC-BIDI-000",
-                    "severity": "CRITICAL",
-                    "title": f"Trojan Source Unicode Override Detected ({char_name})",
-                    "message": "Invisible bidirectional control character alters visual code layout (CVE-2021-42574).",
-                    "line": idx,
-                    "snippet": line.strip(),
-                    "mitre_tag": "T1036 Masquerading",
-                    "mitre_justification": "Bidirectional Unicode control character hides executable code logic from code reviewers."
-                })
+        if check_trojan_source_line(line):
+            for char, char_name in BIDI_OVERRIDE_CHARS.items():
+                if char in line:
+                    bidi_findings.append({
+                        "rule_id": "SEC-BIDI-000",
+                        "severity": "CRITICAL",
+                        "title": f"Trojan Source Unicode Override Detected ({char_name})",
+                        "message": "Invisible bidirectional control character alters visual code layout (CVE-2021-42574).",
+                        "line": idx,
+                        "snippet": line.strip(),
+                        "mitre_tag": "T1036 Masquerading",
+                        "mitre_justification": "Bidirectional Unicode control character hides executable code logic from code reviewers."
+                    })
 
-    # 2. Compiler AST Parsing
+    # 2. Package Name Combosquatting & Typosquatting Check
+    package_findings = []
+    if package_name and current_depth == 0:
+        package_findings = detect_combosquats(package_name)
+
+    # 3. Compiler AST Parsing (Fail-Closed Guards)
     try:
         tree = ast.parse(source_code)
     except SyntaxError as e:
+        finding = {
+            "rule_id": "SEC-ERR-SYNTAX",
+            "severity": "HIGH",
+            "title": "Syntax Error / Unparseable Python Grammar",
+            "message": f"SyntaxError during AST compilation: {str(e)[:120]}. Fail-closed policy enforces INCONCLUSIVE verdict.",
+            "line": getattr(e, "lineno", 1) or 1,
+            "snippet": getattr(e, "text", "") or "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Malware uses invalid syntax or newer language features to abort static parser."
+        }
         return {
             "status": "SYNTAX_ERROR",
             "is_valid_syntax": False,
             "error": str(e),
-            "findings": bidi_findings,
-            "risk_score": 10 if bidi_findings else 0,
+            "findings": [finding] + bidi_findings + package_findings,
+            "static_risk_score": 50,
+            "metrics": {"total_lines": len(raw_lines), "ast_nodes_count": 0}
+        }
+    except RecursionError as e:
+        finding = {
+            "rule_id": "SEC-ERR-RECURSION",
+            "severity": "HIGH",
+            "title": "AST Deep Recursion / Parser Exhaustion Limit Exceeded",
+            "message": "Encountered deeply nested expressions exceeding AST recursion budget. Fail-closed policy enforces INCONCLUSIVE verdict.",
+            "line": 1,
+            "snippet": "Deeply nested recursive AST construct",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Deeply nested expressions cause stack exhaustion to prevent static analysis."
+        }
+        return {
+            "status": "RECURSION_ERROR",
+            "is_valid_syntax": False,
+            "error": str(e),
+            "findings": [finding] + bidi_findings + package_findings,
+            "static_risk_score": 50,
+            "metrics": {"total_lines": len(raw_lines), "ast_nodes_count": 0}
+        }
+    except MemoryError as e:
+        finding = {
+            "rule_id": "SEC-ERR-MEMORY",
+            "severity": "HIGH",
+            "title": "Memory Allocation Exhaustion During AST Analysis",
+            "message": "Memory limit exceeded during AST construction. Fail-closed policy enforces INCONCLUSIVE verdict.",
+            "line": 1,
+            "snippet": "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Resource exhaustion attempt to crash static scanner."
+        }
+        return {
+            "status": "MEMORY_ERROR",
+            "is_valid_syntax": False,
+            "error": str(e),
+            "findings": [finding] + bidi_findings + package_findings,
+            "static_risk_score": 50,
+            "metrics": {"total_lines": len(raw_lines), "ast_nodes_count": 0}
+        }
+    except Exception as e:
+        finding = {
+            "rule_id": "SEC-ERR-PARSE",
+            "severity": "HIGH",
+            "title": "Unexpected AST Parse Exception",
+            "message": f"AST parse failed: {str(e)[:120]}. Fail-closed policy enforces INCONCLUSIVE verdict.",
+            "line": 1,
+            "snippet": "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Unhandled parser exception caught to maintain fail-closed security."
+        }
+        return {
+            "status": "ERROR",
+            "is_valid_syntax": False,
+            "error": str(e),
+            "findings": [finding] + bidi_findings + package_findings,
+            "static_risk_score": 50,
             "metrics": {"total_lines": len(raw_lines), "ast_nodes_count": 0}
         }
 
-    # 3. Node Visitor Traversal
-    visitor = ASTSecurityVisitor(raw_lines, current_depth=current_depth)
-    visitor.visit(tree)
+    # 4. AST Node Budget Guard
+    node_count = 0
+    for _ in ast.walk(tree):
+        node_count += 1
+        if node_count > MAX_AST_NODES:
+            break
 
-    # 4. Custom Enterprise Policy Rule Evaluation (root depth only)
+    if node_count > MAX_AST_NODES:
+        finding = {
+            "rule_id": "SEC-AST-LIMIT-NODES",
+            "severity": "HIGH",
+            "title": f"AST Node Budget Exceeded ({node_count}+ nodes)",
+            "message": f"Source tree exceeds node threshold of {MAX_AST_NODES}. Halting traversal to prevent DoS.",
+            "line": 1,
+            "snippet": "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Astronomical node counts deployed as algorithmic complexity attack against AST analyzers."
+        }
+        return {
+            "status": "AST_NODE_LIMIT_EXCEEDED",
+            "is_valid_syntax": True,
+            "findings": [finding] + bidi_findings + package_findings,
+            "static_risk_score": 50,
+            "metrics": {"total_lines": len(raw_lines), "ast_nodes_count": node_count}
+        }
+
+    # 5. Node Visitor Traversal (Protected)
+    visitor = ASTSecurityVisitor(
+        raw_lines,
+        current_depth=current_depth,
+        total_decoded_bytes=total_decoded_bytes
+    )
+    try:
+        visitor.visit(tree)
+    except RecursionError:
+        visitor.findings.append({
+            "rule_id": "SEC-ERR-RECURSION",
+            "severity": "HIGH",
+            "title": "AST Traversal Recursion Limit Exceeded",
+            "message": "Encountered deeply nested expressions exceeding AST recursion depth.",
+            "line": 1,
+            "snippet": "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Deeply nested expressions cause stack exhaustion to prevent static analysis."
+        })
+    except MemoryError:
+        visitor.findings.append({
+            "rule_id": "SEC-ERR-MEMORY",
+            "severity": "HIGH",
+            "title": "Memory Allocation Exhaustion During Visitor Traversal",
+            "message": "Memory limit exceeded during AST visitor traversal.",
+            "line": 1,
+            "snippet": "",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Resource exhaustion attempt to crash static scanner."
+        })
+
+    # 6. Custom Enterprise Policy Rule Evaluation (root depth only)
     custom_findings = []
     if current_depth == 0:
         try:
@@ -566,9 +938,9 @@ def analyze_source_ast(
         except Exception:
             custom_findings = []
 
-    all_findings = bidi_findings + visitor.findings + custom_findings
+    all_findings = bidi_findings + package_findings + visitor.findings + custom_findings
 
-    # 5. Calculate Static Risk Score (0 - 100)
+    # 7. Calculate Static Risk Score (0 - 100)
     score = 0
     for finding in all_findings:
         sev = finding.get("severity")
@@ -582,7 +954,6 @@ def analyze_source_ast(
             score += 3
 
     final_score = min(score, 100)
-    node_count = sum(1 for _ in ast.walk(tree))
 
     return {
         "status": "SUCCESS",
@@ -598,4 +969,78 @@ def analyze_source_ast(
         },
         "findings": all_findings,
         "static_risk_score": final_score
+    }
+
+
+def inspect_package_directory(directory_path: str) -> Dict[str, Any]:
+    """
+    Scans entire package directory structure:
+    - setup.py, __init__.py, conftest.py, build hooks
+    - *.pth files with executable lines (import ...)
+    - Precompiled binary artifacts (.so, .pyd, .dll, .exe)
+    """
+    binary_extensions = (".so", ".pyd", ".dll", ".exe", ".dylib", ".bin")
+    package_findings: List[Dict[str, Any]] = []
+    scanned_files = []
+
+    if not os.path.exists(directory_path):
+        return {"status": "ERROR", "message": f"Directory not found: {directory_path}", "findings": []}
+
+    for root, dirs, files in os.walk(directory_path):
+        for f in files:
+            full_path = os.path.join(root, f)
+            rel_path = os.path.relpath(full_path, directory_path)
+            scanned_files.append(rel_path)
+
+            # Check .pth files
+            if f.endswith(".pth"):
+                try:
+                    with open(full_path, "r", encoding="utf-8", errors="ignore") as pth_f:
+                        for line_idx, line in enumerate(pth_f, 1):
+                            stripped = line.strip()
+                            if stripped.startswith("import ") or ";import " in stripped:
+                                package_findings.append({
+                                    "rule_id": "SEC-PKG-PTH",
+                                    "severity": "CRITICAL",
+                                    "title": f"Executable Python Path Hook ({rel_path}:{line_idx})",
+                                    "message": f"Line {line_idx} in '{rel_path}' executes Python code on startup: '{stripped[:60]}'",
+                                    "line": line_idx,
+                                    "snippet": stripped[:80],
+                                    "mitre_tag": "T1059.006 Command and Scripting Interpreter: Python",
+                                    "mitre_justification": ".pth configuration files containing 'import' statements trigger code execution during site initialization."
+                                })
+                except Exception:
+                    pass
+
+            # Check binary artifacts in source packages
+            if f.lower().endswith(binary_extensions):
+                package_findings.append({
+                    "rule_id": "SEC-PKG-BIN",
+                    "severity": "HIGH",
+                    "title": f"Precompiled Binary in Source Package ({rel_path})",
+                    "message": f"Precompiled binary file '{rel_path}' embedded in package; cannot be statically audited via AST.",
+                    "line": 1,
+                    "snippet": rel_path,
+                    "mitre_tag": "T1027 Obfuscated/Encrypted Information",
+                    "mitre_justification": "Binary libraries embedded in sdist packages bypass source-level static code auditing."
+                })
+
+            # Scan all python files
+            if f.endswith(".py"):
+                try:
+                    with open(full_path, "r", encoding="utf-8", errors="ignore") as py_f:
+                        code = py_f.read()
+                    file_ast = analyze_source_ast(code, package_name=f)
+                    for finding in file_ast.get("findings", []):
+                        f_copy = dict(finding)
+                        f_copy["title"] = f"[{rel_path}] {f_copy.get('title')}"
+                        package_findings.append(f_copy)
+                except Exception:
+                    pass
+
+    return {
+        "status": "SUCCESS",
+        "scanned_files_count": len(scanned_files),
+        "scanned_files": scanned_files,
+        "findings": package_findings
     }
