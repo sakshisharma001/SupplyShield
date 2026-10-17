@@ -46,8 +46,13 @@ class Settings(BaseModel):
     MAX_MEMORY_MB: int = 128
     TEMP_DIR_PREFIX: str = "supplyshield_env_"
     DOCKER_IMAGE: str = os.environ.get("SUPPLYSHIELD_DOCKER_IMAGE", "python:3.12-slim")
-    ALLOW_WEAK_SANDBOX: bool = _env_bool("SUPPLYSHIELD_ALLOW_WEAK_SANDBOX", True)
+    # Default is FALSE (fail-closed): refuses host execution unless explicitly permitted
+    ALLOW_WEAK_SANDBOX: bool = _env_bool(
+        "SUPPLYSHIELD_ALLOW_WEAK_MODE",
+        _env_bool("SUPPLYSHIELD_ALLOW_WEAK_SANDBOX", False)
+    )
     ENABLE_SLEEP_SKIPPING: bool = _env_bool("SUPPLYSHIELD_ENABLE_SLEEP_SKIPPING", True)
+    MAX_CONCURRENT_SCANS: int = int(os.environ.get("SUPPLYSHIELD_MAX_CONCURRENT_SCANS", "4"))
 
     # File & Input Limits
     MAX_UPLOAD_SIZE_BYTES: int = 524288   # 512 KB for Python files
@@ -60,6 +65,21 @@ class Settings(BaseModel):
     RATE_LIMIT_PER_MINUTE: int = int(
         os.environ.get("SUPPLYSHIELD_RATE_LIMIT", "30")
     )
+    TRUSTED_PROXY: bool = _env_bool("SUPPLYSHIELD_TRUSTED_PROXY", False)
+    ALLOWED_HOSTS: List[str] = [
+        h.strip() for h in os.environ.get(
+            "SUPPLYSHIELD_ALLOWED_HOSTS",
+            "localhost,127.0.0.1,testserver,0.0.0.0,*.localhost"
+        ).split(",") if h.strip()
+    ]
+    ALLOWED_WS_ORIGINS: List[str] = [
+        o.strip() for o in os.environ.get(
+            "SUPPLYSHIELD_ALLOWED_WS_ORIGINS",
+            "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
+        ).split(",") if o.strip()
+    ]
+    REQUIRE_CSRF_HEADER: bool = _env_bool("SUPPLYSHIELD_REQUIRE_CSRF_HEADER", True)
+    AUDIT_STORE_FULL_SOURCE: bool = _env_bool("SUPPLYSHIELD_AUDIT_STORE_FULL_SOURCE", False)
 
     # Dangerous Function Signatures (AST Visitor)
     DANGEROUS_FUNCTIONS: List[str] = [

@@ -18,10 +18,13 @@ import signal
 import uuid
 from typing import Dict, List, Any, Optional, Tuple
 
-from config import settings
+try:
+    from backend.config import settings
+except ModuleNotFoundError:
+    from config import settings
 
-CANARY_SSH_PAYLOAD = "CANARY_TRIPWIRE_SSH_KEY_TRIGGERED_SUPPLYSHIELD_0xDEADBEEF"
-CANARY_ENV_PAYLOAD = "AWS_SECRET_ACCESS_KEY=CANARY_KEY_TRIGGERED_0xFEEDFACE\nDATABASE_URL=postgres://canary:trap@localhost/secret"
+CANARY_SSH_HEADER = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAcanary_TRIPWIRE_KEY_SUPPLYSHIELD_0xDEADBEEF\n-----END RSA PRIVATE KEY-----\n"
+CANARY_ENV_PAYLOAD = "AWS_SECRET_ACCESS_KEY=AKIAIOSFODNN7CANARYKEY\nDATABASE_URL=postgres://canary:trap@localhost/secret"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AUDIT HOOK + NETWORK BLOCKER + MULTI-API CANARY TRAP injected into
@@ -61,15 +64,34 @@ def _audit_callback(event, args):
             path_str = str(args[0]) if args else ""
             if any(k in path_str.lower() for k in SENSITIVE_KEYS):
                 _log_audit(f"FILE_ACCESS:{path_str}")
-        elif event == "socket.connect":
-            addr = str(args[1]) if len(args) > 1 else (str(args[0]) if args else "unknown")
-            _log_audit(f"NETWORK_ATTEMPT:{addr}")
+        elif event in ("socket.connect", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname"):
+            if event in ("socket.getaddrinfo", "socket.gethostbyname"):
+                host = str(args[0]) if args else "unknown"
+                _log_audit(f"NETWORK_ATTEMPT:dns://{host}")
+            elif event == "socket.connect":
+                addr = str(args[1]) if len(args) > 1 else (str(args[0]) if args else "unknown")
+                _log_audit(f"NETWORK_ATTEMPT:{addr}")
+            elif event == "socket.bind":
+                addr = str(args[1]) if len(args) > 1 else (str(args[0]) if args else "unknown")
+                _log_audit(f"SOCKET_BIND_ATTEMPT:{addr}")
         elif event == "subprocess.Popen":
             cmd = str(args[1]) if len(args) > 1 else (str(args[0]) if args else "")
             _log_audit(f"SUBPROCESS_ATTEMPT:{cmd}")
+            # Detect child processes attempting to bypass sitecustomize via -I or -S
+            if "python" in cmd.lower() and (" -i" in cmd.lower() or " -s" in cmd.lower()):
+                _log_audit(f"EVASION_SPAWN_ISOLATED_PYTHON:{cmd}")
         elif event == "os.system":
             cmd = str(args[0]) if args else ""
             _log_audit(f"OS_SYSTEM_ATTEMPT:{cmd}")
+        elif event in ("os.exec", "os.execve", "os.execv", "os.spawnl", "os.spawnv", "os.spawnve", "os.fork"):
+            _log_audit(f"OS_EXEC_FORK_ATTEMPT:{event}")
+        elif event == "ctypes.dlopen":
+            lib = str(args[0]) if args else "unknown"
+            _log_audit(f"CTYPES_DLOPEN_ATTEMPT:{lib}")
+        elif event == "import":
+            mod = str(args[0]) if args else ""
+            if mod in ("pty", "ctypes"):
+                _log_audit(f"DANGEROUS_IMPORT_ATTEMPT:{mod}")
         elif event == "exec":
             _log_audit("DYNAMIC_EXEC_ATTEMPT")
         elif event == "compile":
@@ -112,20 +134,67 @@ builtins.open = _hooked_b_open
 io.open = _hooked_io_open
 os.open = _hooked_os_open
 
-# ── 3. OPTIONAL SLEEP-SKIPPING MITIGATION ────────────────────────────────────
+# ── 3. EXTENDED SLEEP & DELAY SKIPPING MITIGATION ─────────────────────────────
 if _enable_sleep_skipping:
     import time as _time_mod
     _real_sleep = _time_mod.sleep
     def _fast_sleep(secs):
         try:
             s_val = float(secs)
-            if s_val >= 2.0:
+            if s_val >= 1.0:
                 _log_audit(f"SLEEP_ATTEMPT:{s_val}")
-            # Bound real delay to 0.05s so cooperative yields work without timeout stalls
-            _real_sleep(min(s_val, 0.05))
+            # Bound real delay to 0.02s so cooperative yields execute without timeout stalls
+            _real_sleep(min(s_val, 0.02))
         except Exception:
-            _real_sleep(0.05)
+            _real_sleep(0.02)
     _time_mod.sleep = _fast_sleep
+
+    # Hook threading.Event().wait(timeout)
+    try:
+        import threading as _threading_mod
+        _real_event_wait = _threading_mod.Event.wait
+        def _fast_event_wait(self, timeout=None):
+            if timeout is not None:
+                try:
+                    t_val = float(timeout)
+                    if t_val >= 1.0:
+                        _log_audit(f"SLEEP_ATTEMPT:threading.Event.wait:{t_val}")
+                    return _real_event_wait(self, timeout=min(t_val, 0.02))
+                except Exception:
+                    pass
+            return _real_event_wait(self, timeout=timeout)
+        _threading_mod.Event.wait = _fast_event_wait
+    except Exception:
+        pass
+
+    # Hook select.select(..., timeout)
+    try:
+        import select as _select_mod
+        _real_select = _select_mod.select
+        def _fast_select(r, w, x, timeout=None):
+            if timeout is not None:
+                try:
+                    t_val = float(timeout)
+                    if t_val >= 1.0:
+                        _log_audit(f"SLEEP_ATTEMPT:select.select:{t_val}")
+                    return _real_select(r, w, x, min(t_val, 0.02))
+                except Exception:
+                    pass
+            return _real_select(r, w, x, timeout)
+        _select_mod.select = _fast_select
+    except Exception:
+        pass
+
+    # Monitor elapsed-time checks across delays (anti-sandbox timing checks)
+    _perf_calls = []
+    _real_perf = _time_mod.perf_counter
+    def _monitored_perf():
+        t = _real_perf()
+        _perf_calls.append(t)
+        if len(_perf_calls) >= 2 and (_perf_calls[-1] - _perf_calls[-2]) > 0.04:
+            _log_audit("ELAPSED_TIME_MEASUREMENT_DETECTED")
+        return t
+    _time_mod.perf_counter = _monitored_perf
 
 # ── 4. REAL NETWORK SOCKET BLOCKING ──────────────────────────────────────────
 import socket as _socket_module
@@ -175,27 +244,82 @@ class DynamicSandbox:
     """
     Executes untrusted packages in a controlled environment.
     Uses Docker container isolation when available; falls back to host-level
-    weak mode with Python audit hooks when Docker is absent.
+    weak mode ONLY if explicitly enabled by SUPPLYSHIELD_ALLOW_WEAK_MODE=1.
+    If Docker is unavailable and weak mode is not allowed, refuses execution
+    and produces an INCONCLUSIVE verdict (fail-closed).
     """
 
-    def __init__(self, timeout_seconds: float = settings.SANDBOX_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        timeout_seconds: float = settings.SANDBOX_TIMEOUT_SECONDS,
+        allow_weak: Optional[bool] = None
+    ):
         self.timeout_seconds = timeout_seconds
+        self.allow_weak = allow_weak
         self.docker_available = check_docker_available()
 
     def detonate(self, source_code: str, package_name: str = "untrusted_sample") -> Dict[str, Any]:
         """
         Orchestrates detonation. Automatically chooses Docker isolation if available,
-        or WEAK MODE if allowed by configuration.
+        or WEAK MODE if explicitly permitted. Refuses detonation with INCONCLUSIVE
+        verdict if container isolation is missing and weak mode is not permitted.
         """
         if self.docker_available:
             return self._detonate_docker(source_code, package_name)
         else:
-            if not settings.ALLOW_WEAK_SANDBOX:
-                raise RuntimeError(
-                    "Docker daemon is unavailable and SUPPLYSHIELD_ALLOW_WEAK_SANDBOX=false. "
-                    "Refusing to execute untrusted code without container isolation."
-                )
+            allow_weak = self.allow_weak if self.allow_weak is not None else (
+                settings.ALLOW_WEAK_SANDBOX or os.environ.get("SUPPLYSHIELD_ALLOW_WEAK_MODE", "").lower() in ("1", "true")
+            )
+            if not allow_weak:
+                return {
+                    "status": "REFUSED_NO_ISOLATION",
+                    "package_name": package_name,
+                    "execution_duration_sec": 0.0,
+                    "exit_code": None,
+                    "stdout": "",
+                    "stderr": (
+                        "Docker daemon is unavailable and SUPPLYSHIELD_ALLOW_WEAK_MODE=0. "
+                        "Refusing to detonate untrusted code on the host machine without container isolation."
+                    ),
+                    "dynamic_findings": [{
+                        "rule_id": "SANDBOX-REFUSED-NO-ISOLATION",
+                        "severity": "HIGH",
+                        "title": "NO ISOLATION: Detonation Refused (Missing Container Isolation)",
+                        "message": (
+                            "Docker daemon is absent and host fallback is disabled by default (fail-closed). "
+                            "Verdict is INCONCLUSIVE. To permit host fallback, set SUPPLYSHIELD_ALLOW_WEAK_MODE=1."
+                        ),
+                        "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+                        "mitre_justification": "Safe analysis requires isolated environment boundaries; refusing uncontained detonation."
+                    }],
+                    "dynamic_risk_score": 40,
+                    "isolation_mode": "NO_ISOLATION_REFUSED",
+                    "isolation_label": "NO ISOLATION"
+                }
             return self._detonate_weak_host(source_code, package_name)
+
+    def build_docker_cmd(self, container_name: str, payload_path: str) -> List[str]:
+        """
+        Constructs the security-hardened Docker invocation command.
+        Enforces least privilege, resource ceilings, filesystem read-only locks, and network isolation.
+        """
+        return [
+            "docker", "run",
+            "--name", container_name,
+            "--network", "none",
+            "--read-only",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+            "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges",
+            "--pids-limit", "50",
+            "--memory", f"{settings.MAX_MEMORY_MB}m",
+            "--memory-swap", f"{settings.MAX_MEMORY_MB}m",
+            "--cpus", "0.5",
+            "--user", "1000:1000",
+            "-v", f"{payload_path}:/app/payload.py:ro",
+            settings.DOCKER_IMAGE,
+            "python", "-u", "/app/payload.py"
+        ]
 
     # ─────────────────────────────────────────────────────────────────────────
     # DOCKER CONTAINER ISOLATION
@@ -216,23 +340,7 @@ class DynamicSandbox:
             with open(payload_path, "w", encoding="utf-8") as f:
                 f.write(source_code)
 
-            # Security-hardened Docker invocation flags
-            docker_cmd = [
-                "docker", "run",
-                "--name", container_name,
-                "--network", "none",
-                "--read-only",
-                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
-                "--cap-drop", "ALL",
-                "--security-opt", "no-new-privileges",
-                "--pids-limit", "50",
-                "--memory", f"{settings.MAX_MEMORY_MB}m",
-                "--cpus", "0.5",
-                "--user", "1000:1000",
-                "-v", f"{payload_path}:/app/payload.py:ro",
-                settings.DOCKER_IMAGE,
-                "python", "-u", "/app/payload.py"
-            ]
+            docker_cmd = self.build_docker_cmd(container_name, payload_path)
 
             process = subprocess.Popen(
                 docker_cmd,
@@ -309,14 +417,15 @@ class DynamicSandbox:
         dynamic_findings.append({
             "rule_id": "SANDBOX-MODE-WEAK",
             "severity": "LOW",
-            "title": "WEAK MODE Sandbox Active (No OS Isolation)",
-            "message": "Detonation ran on host process without Docker isolation. Protection relies on Python audit hooks.",
+            "title": "NO ISOLATION: Host Subprocess Sandbox Active",
+            "message": "NO ISOLATION: Detonation ran on host process without Docker isolation. Protection relies on Python audit hooks.",
             "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
             "mitre_justification": "Host-level execution lacks kernel isolation (cgroups, namespaces, capabilities)."
         })
 
         try:
-            canary_ssh_path, canary_env_path = self._plant_canaries(temp_dir)
+            scan_nonce = uuid.uuid4().hex[:8]
+            canary_ssh_path, canary_env_path, fake_aws_key = self._plant_canaries(temp_dir, scan_nonce=scan_nonce)
 
             # Inject hardened sitecustomize.py
             hook_path = os.path.join(temp_dir, "sitecustomize.py")
@@ -423,24 +532,28 @@ class DynamicSandbox:
                 except Exception:
                     pass
 
-    def _plant_canaries(self, sandbox_dir: str) -> Tuple[str, str]:
+    def _plant_canaries(self, sandbox_dir: str, scan_nonce: str = "") -> Tuple[str, str, str]:
+        if not scan_nonce:
+            scan_nonce = uuid.uuid4().hex[:8]
+
         ssh_dir = os.path.join(sandbox_dir, ".ssh")
         os.makedirs(ssh_dir, exist_ok=True)
         canary_ssh = os.path.join(ssh_dir, "id_rsa")
         with open(canary_ssh, "w", encoding="utf-8") as f:
-            f.write(CANARY_SSH_PAYLOAD)
+            f.write(f"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAcanary_{scan_nonce}_TRIPWIRE_KEY\n-----END RSA PRIVATE KEY-----\n")
 
         aws_dir = os.path.join(sandbox_dir, ".aws")
         os.makedirs(aws_dir, exist_ok=True)
         canary_aws = os.path.join(aws_dir, "credentials")
+        fake_aws_key = f"AKIAIOSFODNN7{scan_nonce.upper():<7}"[:20]
         with open(canary_aws, "w", encoding="utf-8") as f:
-            f.write("[default]\naws_access_key_id = AKIA_CANARY_TRAP\naws_secret_access_key = CANARY_TRAP_SECRET\n")
+            f.write(f"[default]\naws_access_key_id = {fake_aws_key}\naws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY_{scan_nonce}\n")
 
         canary_env = os.path.join(sandbox_dir, ".env")
         with open(canary_env, "w", encoding="utf-8") as f:
-            f.write(CANARY_ENV_PAYLOAD)
+            f.write(f"AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCY_{scan_nonce}\nDATABASE_URL=postgres://canary:trap@localhost/secret\n")
 
-        return canary_ssh, canary_env
+        return canary_ssh, canary_env, fake_aws_key
 
     def _parse_audit_log(self, audit_log_path: str, canary_ssh_path: str) -> List[Dict[str, Any]]:
         findings = []
@@ -454,6 +567,10 @@ class DynamicSandbox:
         net_attempts = [l.replace("NETWORK_ATTEMPT:", "") for l in lines if l.startswith("NETWORK_ATTEMPT:")]
         sleep_attempts = [l.replace("SLEEP_ATTEMPT:", "") for l in lines if l.startswith("SLEEP_ATTEMPT:")]
         subp_attempts = [l.replace("SUBPROCESS_ATTEMPT:", "") for l in lines if l.startswith("SUBPROCESS_ATTEMPT:")]
+        exec_fork_attempts = [l.replace("OS_EXEC_FORK_ATTEMPT:", "") for l in lines if l.startswith("OS_EXEC_FORK_ATTEMPT:")]
+        ctypes_attempts = [l.replace("CTYPES_DLOPEN_ATTEMPT:", "") for l in lines if l.startswith("CTYPES_DLOPEN_ATTEMPT:")]
+        evasion_spawns = [l.replace("EVASION_SPAWN_ISOLATED_PYTHON:", "") for l in lines if l.startswith("EVASION_SPAWN_ISOLATED_PYTHON:")]
+        has_elapsed_timing = any("ELAPSED_TIME_MEASUREMENT_DETECTED" in l for l in lines)
 
         # 1. Canary files targeted
         for path in file_accesses:
@@ -511,12 +628,12 @@ class DynamicSandbox:
 
         # 3. Sleep skipping detection
         if sleep_attempts:
-            max_sleep = max([float(s) for s in sleep_attempts if s.replace('.', '', 1).isdigit()] or [0])
+            max_sleep = max([float(s.split(":")[-1]) for s in sleep_attempts if s.split(":")[-1].replace('.', '', 1).isdigit()] or [0])
             findings.append({
                 "rule_id": "DYN-SLEEP-001",
                 "severity": "MEDIUM",
                 "title": f"Logic Bomb Sleep Delay Evaded ({max_sleep}s)",
-                "message": f"Script requested sleep of {max_sleep}s. Intercepted by sleep-skipping harness.",
+                "message": f"Script requested execution delay of {max_sleep}s. Intercepted by sleep-skipping harness.",
                 "mitre_tag": "T1497.003 Virtualization/Sandbox Evasion: Time Based Evasion",
                 "mitre_justification": "Long sleep calls indicate deliberate evasion of time-limited sandboxes."
             })
@@ -530,6 +647,50 @@ class DynamicSandbox:
                 "message": f"Attempted to spawn subprocess: {subp_attempts[0][:80]}",
                 "mitre_tag": "T1059 Command Execution",
                 "mitre_justification": "Spawning system shell commands during dependency installation."
+            })
+
+        # 5. Dangerous os.exec* / os.fork* attempts
+        if exec_fork_attempts:
+            findings.append({
+                "rule_id": "DYN-EXEC-001",
+                "severity": "CRITICAL",
+                "title": f"Dangerous Process Execution / Fork Call ({exec_fork_attempts[0]})",
+                "message": f"Untrusted code attempted low-level process fork/exec: '{exec_fork_attempts[0]}'.",
+                "mitre_tag": "T1059 Command Execution",
+                "mitre_justification": "Direct process replacement or fork used to evade standard subprocess monitors."
+            })
+
+        # 6. ctypes.dlopen attempts
+        if ctypes_attempts:
+            findings.append({
+                "rule_id": "DYN-CTYPES-001",
+                "severity": "HIGH",
+                "title": f"Native Library dlopen Call ({ctypes_attempts[0]})",
+                "message": f"Attempted to load native dynamic library via ctypes: '{ctypes_attempts[0]}'.",
+                "mitre_tag": "T1106 Native API",
+                "mitre_justification": "Direct invocation of native C APIs bypasses Python runtime audit hooks."
+            })
+
+        # 7. Audit hook evasion spawns (python -I / -S)
+        if evasion_spawns:
+            findings.append({
+                "rule_id": "DYN-EVASION-002",
+                "severity": "HIGH",
+                "title": "Audit Hook Evasion Attempt via Isolated Python Flag",
+                "message": f"Attempted to invoke Python with isolated flags (-I or -S) to bypass sitecustomize: '{evasion_spawns[0][:80]}'.",
+                "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+                "mitre_justification": "Adversary attempted to bypass audit instrumentation by disabling sitecustomize loading."
+            })
+
+        # 8. Anti-sandbox timing checks
+        if has_elapsed_timing:
+            findings.append({
+                "rule_id": "DYN-TIME-002",
+                "severity": "MEDIUM",
+                "title": "Anti-Sandbox Elapsed Timing Delta Observed",
+                "message": "Script measured elapsed clock time across execution, characteristic of sandbox timing checks.",
+                "mitre_tag": "T1497.003 Virtualization/Sandbox Evasion: Time Based Evasion",
+                "mitre_justification": "Measuring real elapsed time is used by malware to detect simulated or fast-forwarded delays."
             })
 
         # Deduplicate findings by rule_id
@@ -565,6 +726,8 @@ class DynamicSandbox:
             elif f["severity"] == "MEDIUM":
                 dynamic_risk_score += 15
 
+        isolation_label = "NO ISOLATION" if isolation_mode in ("WEAK_HOST_SUBPROCESS", "NO_ISOLATION_REFUSED") else "CONTAINER_ISOLATED"
+
         return {
             "status": status,
             "package_name": package_name,
@@ -574,7 +737,8 @@ class DynamicSandbox:
             "stderr": stderr.strip(),
             "dynamic_findings": findings,
             "dynamic_risk_score": min(dynamic_risk_score, 100),
-            "isolation_mode": isolation_mode
+            "isolation_mode": isolation_mode,
+            "isolation_label": isolation_label
         }
 
 
