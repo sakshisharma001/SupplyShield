@@ -44,15 +44,23 @@ jobs:
         python benchmarks/build_dataset.py
         python benchmarks/evaluate.py
 
-    - name: Verify CLI Security Scans
+    - name: Verify CLI Security Scans & Audit Chain
       env:
         PYTHONPATH: ${{ github.workspace }}/backend
       run: |
-        echo "=== Verifying CLI Scans ==="
+        echo "=== Verifying CLI Scans & Cryptographic Audit Ledger ==="
         # Safe package must exit 0
         python backend/cli.py scan samples/DO_NOT_RUN/safe_math_pkg.py --fail-on CRITICAL
-        # Malicious package must detect threats and exit 1 when --fail-on CRITICAL is specified
-        python backend/cli.py scan samples/DO_NOT_RUN/reverse_shell.py --fail-on CRITICAL || echo "Correctly blocked malicious package (exit code 1)"
+        # Malicious package must detect threats and exit 2 when --fail-on CRITICAL is specified
+        exit_code=0
+        python backend/cli.py scan samples/DO_NOT_RUN/reverse_shell.py --fail-on CRITICAL || exit_code=$?
+        if [ "$exit_code" -ne 2 ]; then
+          echo "Expected exit code 2 for CRITICAL package, got $exit_code"
+          exit 1
+        fi
+        echo "Correctly blocked malicious package with exit code 2"
+        # Cryptographic audit ledger verification
+        python backend/cli.py audit-verify
 
     - name: Upload Security Reports & Benchmark Artifacts
       if: always()

@@ -21,8 +21,8 @@ def print_banner():
     """Prints ASCII banner for CLI execution."""
     banner = """
     ================================================================
-      [SupplyShield DevSecOps Supply-Chain Security CLI]
-      Autonomous AST Taint, Sandbox & Risk Scoring Engine
+      [SupplyShield DevSecOps Supply-Chain Security Scanner]
+      AST Static Inspection, Ephemeral Sandbox & Risk Scoring Engine
     ================================================================
     """
     print(banner)
@@ -66,8 +66,12 @@ def scan_file_remote(file_path: str, server_url: str) -> Dict[str, Any]:
     endpoint = f"{server_url.rstrip('/')}/api/scan/package"
     with open(file_path, "rb") as f:
         files = {"file": (os.path.basename(file_path), f, "text/plain")}
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        api_key = os.environ.get("SUPPLYSHIELD_API_KEY")
+        if api_key:
+            headers["X-API-Key"] = api_key
         try:
-            res = requests.post(endpoint, files=files, timeout=30)
+            res = requests.post(endpoint, files=files, headers=headers, timeout=30)
             if res.status_code == 200:
                 data = res.json()
                 return data.get("report", {})
@@ -83,11 +87,12 @@ def format_terminal_table(assessment: Dict[str, Any]) -> str:
     """Formats assessment results into a clean ASCII terminal summary table."""
     verdict = assessment.get("verdict", "UNKNOWN")
     score = assessment.get("composite_risk_score", 0)
-    slsa = assessment.get("slsa_security_level", "SLSA-Level-0")
+    slsa = assessment.get("slsa_security_level", "SLSA-inspired heuristic")
     pkg = assessment.get("package_name", "unknown")
+    isolation = assessment.get("isolation_label", "")
     findings = assessment.get("findings") or (assessment.get("static_findings", []) + assessment.get("dynamic_findings", []))
 
-    color_verdict = "\033[92m" if verdict == "CLEAN" else "\033[93m" if verdict == "SUSPICIOUS" else "\033[91m"
+    color_verdict = "\033[92m" if verdict == "CLEAN" else "\033[93m" if verdict in ("SUSPICIOUS", "INCONCLUSIVE") else "\033[91m"
     reset = "\033[0m"
 
     output = []
@@ -95,17 +100,19 @@ def format_terminal_table(assessment: Dict[str, Any]) -> str:
     output.append(f"| Target Package: {pkg:<43} |")
     output.append(f"| Verdict:        {color_verdict}{verdict:<43}{reset} |")
     output.append(f"| Composite Risk: {score}/100{' ':<41} |")
-    output.append(f"| SLSA Rating:    {slsa:<43} |")
+    output.append(f"| SLSA Rating:    {slsa[:43]:<43} |")
+    if isolation:
+        output.append(f"| Isolation Mode: {isolation:<43} |")
     output.append(f"| Total Findings: {len(findings):<43} |")
     output.append("+-------------------------------------------------------------+")
 
     if findings:
-        output.append("\n[FINDINGS] Detected Vulnerabilities & MITRE ATT&CK Mapping:")
+        output.append("\n[FINDINGS] Detected Security Findings & MITRE ATT&CK Mapping:")
         for idx, f in enumerate(findings, 1):
             sev = f.get("severity", "MEDIUM")
             rule = f.get("rule_id", "SEC-UNK")
-            mitre = f.get("mitre_id", "N/A")
-            desc = f.get("description", "")
+            mitre = f.get("mitre_tag") or f.get("mitre_id", "N/A")
+            desc = f.get("title") or f.get("message") or f.get("description", "")
             output.append(f"  [{idx}] [{sev}] [{rule}] MITRE: {mitre}")
             output.append(f"      |-- {desc}")
 
@@ -114,7 +121,7 @@ def format_terminal_table(assessment: Dict[str, Any]) -> str:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="SupplyShield CLI — Autonomous Supply-Chain Security Audit Tool"
+        description="SupplyShield CLI — DevSecOps Supply-Chain Malware Scanner"
     )
     subparsers = parser.add_subparsers(dest="command", help="Sub-commands")
 
@@ -128,7 +135,7 @@ def main():
         "--fail-on",
         choices=["CRITICAL", "SUSPICIOUS", "ANY"],
         default="CRITICAL",
-        help="Exit with non-zero status (1) if verdict matches or exceeds threshold (for CI/CD blocking)"
+        help="Exit with non-zero status (1 for SUSPICIOUS/INCONCLUSIVE, 2 for CRITICAL) if verdict matches threshold"
     )
     scan_parser.add_argument(
         "--format",
@@ -140,13 +147,32 @@ def main():
         "--output", help="Save report to specified output file path", default=None
     )
 
+    # Audit Verify Sub-command
+    subparsers.add_parser("audit-verify", help="Cryptographically verify SQLite audit ledger hash chain")
+
     args = parser.parse_args()
 
     if not args.command:
         parser.print_help()
         sys.exit(0)
 
-    if args.command == "scan":
+    if args.command == "audit-verify":
+        try:
+            from database import verify_audit_chain
+            result = verify_audit_chain()
+            if result.get("valid"):
+                print(f"[OK] Audit ledger verified successfully! Total records: {result.get('total_records', 0)}.")
+                print(f"     Chain head hash: {result.get('chain_head_hash', 'N/A')}")
+                sys.exit(0)
+            else:
+                print(f"[TAMPER DETECTED] Audit chain verification FAILED at record {result.get('corrupted_row_id')}!")
+                print(f"     Reason: {result.get('reason')}")
+                sys.exit(2)
+        except Exception as e:
+            print(f"[FAIL] Error verifying audit chain: {str(e)}")
+            sys.exit(2)
+
+    elif args.command == "scan":
         if args.format == "terminal":
             print_banner()
 
@@ -180,21 +206,25 @@ def main():
             else:
                 print(html_report)
 
-        # CI/CD Pipeline Build Blocking Logic
+        # Standardized Exit Code Logic:
+        # 0: CLEAN (no known indicators found)
+        # 1: SUSPICIOUS / INCONCLUSIVE (review required)
+        # 2: CRITICAL_MALICIOUS (blocked)
         should_fail = False
         if args.fail_on == "CRITICAL" and verdict == "CRITICAL_MALICIOUS":
             should_fail = True
-        elif args.fail_on == "SUSPICIOUS" and verdict in ["CRITICAL_MALICIOUS", "SUSPICIOUS"]:
+        elif args.fail_on == "SUSPICIOUS" and verdict in ["CRITICAL_MALICIOUS", "SUSPICIOUS", "INCONCLUSIVE"]:
             should_fail = True
         elif args.fail_on == "ANY" and verdict != "CLEAN":
             should_fail = True
 
         if should_fail:
-            print(f"\n[CI/CD BLOCK] Build blocked! Package verdict '{verdict}' matched threshold '--fail-on {args.fail_on}'.")
-            sys.exit(1)
+            exit_code = 2 if verdict == "CRITICAL_MALICIOUS" else 1
+            print(f"\n[CI/CD BLOCK] Build blocked! Package verdict '{verdict}' matched threshold '--fail-on {args.fail_on}'. (Exit code: {exit_code})")
+            sys.exit(exit_code)
         else:
             if args.format == "terminal":
-                print("\n[OK] Security check passed. Package safe for pipeline deployment.")
+                print("\n[OK] Security check passed. No known indicators found (not a guarantee).")
             sys.exit(0)
 
 

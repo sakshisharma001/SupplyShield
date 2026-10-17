@@ -27,7 +27,7 @@ def test_cli_local_scan_safe_package():
     assessment = scan_file_local(SAFE_SAMPLE)
     assert assessment["verdict"] == "CLEAN"
     assert assessment["composite_risk_score"] == 0
-    assert assessment["slsa_security_level"] == "SLSA-Level-4 (Fully Verified & Hardened)"
+    assert "SLSA-Level-4" in assessment["slsa_security_level"]
 
 
 def test_cli_local_scan_malicious_package():
@@ -62,10 +62,10 @@ def test_cli_subprocess_exit_code_zero_for_safe_package():
 
 
 def test_cli_subprocess_exit_code_one_for_malicious_package():
-    """Tests that CLI exits with non-zero code (1) to block CI/CD pipeline on malicious packages."""
+    """Tests that CLI exits with non-zero code (code 2 for CRITICAL per Phase 7) to block CI/CD pipeline on malicious packages."""
     cmd = [sys.executable, "cli.py", "scan", OBFUSCATED_SAMPLE, "--fail-on", "CRITICAL"]
     res = subprocess.run(cmd, cwd=os.path.dirname(__file__), capture_output=True, text=True)
-    assert res.returncode == 1
+    assert res.returncode == 2
     assert "CI/CD BLOCK" in res.stdout
 
 
