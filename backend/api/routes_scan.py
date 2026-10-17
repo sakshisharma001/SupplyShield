@@ -5,6 +5,7 @@ scan history retrieval, and detailed report inspection.
 """
 
 import os
+import asyncio
 from typing import Dict, Any, List, Optional
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, status, Security, Depends
 from fastapi.responses import HTMLResponse
@@ -23,9 +24,10 @@ from config import settings
 
 router = APIRouter(tags=["Security Scanning"])
 
-# Single shared instances of detection engines
+# Single shared instances of detection engines & concurrency semaphore
 sandbox_engine = DynamicSandbox()
 scorer_engine  = RiskScoringEngine()
+scan_semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_SCANS)
 
 # ── API Key Security Dependency ────────────────────────────────────────────────
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -40,7 +42,7 @@ async def verify_api_key(
     Supports either 'X-API-Key: <key>' or 'Authorization: Bearer <key>'.
     If SUPPLYSHIELD_API_KEY is not configured or empty, allows open access for local/demo use.
     """
-    expected_key = settings.API_KEY
+    expected_key = os.environ.get("SUPPLYSHIELD_API_KEY") or settings.API_KEY
     if not expected_key:
         return True  # Open access when no key configured
 
@@ -179,14 +181,18 @@ async def execute_security_pipeline(source_code: str, package_name: str) -> Dict
             payload=finding
         )
 
-    # 2. Dynamic Sandbox Detonation
+    # 2. Dynamic Sandbox Detonation (Asynchronous non-blocking detonation)
     await ws_manager.send_telemetry(
         stage="SANDBOX_DYNAMIC",
         level="INFO",
         message="Stage 2/3: Deploying isolated ephemeral sandbox & synthetic canary tripwires...",
         payload={"stage": "SANDBOX_DYNAMIC"}
     )
-    sandbox_result = sandbox_engine.detonate(source_code=source_code, package_name=package_name)
+    sandbox_result = await asyncio.to_thread(
+        sandbox_engine.detonate,
+        source_code=source_code,
+        package_name=package_name
+    )
 
     # Broadcast dynamic findings
     for dyn_finding in sandbox_result.get("dynamic_findings", []):
@@ -268,11 +274,19 @@ async def scan_raw_code(request: ScanCodeRequest):
     # Sanitize package_name to prevent directory traversal
     sanitized_target = os.path.basename(request.package_name or "code_snippet.py")
 
-    try:
-        report = await execute_security_pipeline(
-            source_code=request.code,
-            package_name=sanitized_target
+    if scan_semaphore.locked() and scan_semaphore._value <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Scan engine capacity saturated. Concurrency limit reached; please retry.",
+            headers={"Retry-After": "5"}
         )
+
+    try:
+        async with scan_semaphore:
+            report = await execute_security_pipeline(
+                source_code=request.code,
+                package_name=sanitized_target
+            )
         return {
             "success": True,
             "report": report
@@ -316,10 +330,18 @@ async def scan_package_file(
 
         target_name = os.path.basename(package_name) if package_name else filename
 
-        report = await execute_security_pipeline(
-            source_code=source_code,
-            package_name=target_name
-        )
+        if scan_semaphore.locked() and scan_semaphore._value <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Scan engine capacity saturated. Concurrency limit reached; please retry.",
+                headers={"Retry-After": "5"}
+            )
+
+        async with scan_semaphore:
+            report = await execute_security_pipeline(
+                source_code=source_code,
+                package_name=target_name
+            )
         return {
             "success": True,
             "filename": target_name,

@@ -113,7 +113,7 @@ class TestAPISecurity(unittest.TestCase):
             "file": ("../../etc/passwd.py", file_content, "text/x-python")
         }
 
-        response = self.client.post("/api/scan/package", files=files)
+        response = self.client.post("/api/scan/package", files=files, headers={"X-Requested-With": "XMLHttpRequest"})
         # Even if pipeline finishes or mock runs, filename must be sanitized to passwd.py
         self.assertEqual(response.status_code, 200)
         data = response.json()

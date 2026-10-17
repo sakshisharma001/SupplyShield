@@ -90,7 +90,8 @@ def test_scan_package_file_upload():
         response = client.post(
             "/api/scan/package",
             files={"file": ("credential_stealer.py", f, "text/x-python")},
-            data={"package_name": "uploaded_credential_stealer.py"}
+            data={"package_name": "uploaded_credential_stealer.py"},
+            headers={"X-Requested-With": "XMLHttpRequest"}
         )
     assert response.status_code == 200
     data = response.json()
