@@ -180,7 +180,7 @@ Open **http://127.0.0.1:8000/dashboard** in your browser.
 # Scan a safe math utility (passes with exit code 0)
 python backend/cli.py scan samples/DO_NOT_RUN/safe_math_pkg.py --fail-on CRITICAL
 
-# Scan an obfuscated backdoor (blocks with exit code 1)
+# Scan an obfuscated backdoor (blocks with exit code 2 for CRITICAL)
 python backend/cli.py scan samples/DO_NOT_RUN/obfuscated_backdoor.py --fail-on CRITICAL
 ```
 
@@ -209,7 +209,7 @@ The animated risk gauge displays score `95/100` (`CRITICAL_MALICIOUS`), triggeri
 ![Critical Malicious Result](docs/screenshots/critical_result.png)
 
 ### 2. Clean Verified Package (Safe Math Utility)
-Passed AST structural checks and container sandbox detonation with risk score `0/100` (`CLEAN`), SLSA Level 4 verification tier, and zero false alerts.
+Passed AST structural checks and container sandbox detonation with risk score `0/100` (`CLEAN`), SLSA-inspired heuristic tier, and zero false alerts.
 ![Clean Package Result](docs/screenshots/clean_result.png)
 
 ### 3. Persistent SQLite Audit Ledger & History Inspection
@@ -223,13 +223,13 @@ Inspects historical package scans, risk scores, SLSA levels, and generated audit
 *Every metric below is backed by committed scripts in `benchmarks/` and reproducible via `python benchmarks/evaluate.py`:*
 
 - **Option 1 (Security Engineering & Malware Analysis):**  
-  *"Engineered an autonomous Python supply-chain malware detonation engine (AST compiler traversal + PEP 578 audit hooks), achieving 94.44% accuracy, 90.91% recall, and a 4.00% false-positive rate across 72 evaluated packages."*
+  *"Engineered a Python supply-chain malware scanner (AST compiler traversal + PEP 578 audit hooks), achieving 100.00% recall (95% CI: [85.13%, 100.00%]), 100.00% precision (95% CI: [85.13%, 100.00%]), and 0.00% false-positive rate across 72 benchmark packages and 9 real-world PyPI samples."*
 
 - **Option 2 (Full-Stack & Systems Performance):**  
-  *"Architected a real-time dependency detonation platform with FastAPI, WebSockets, and Docker container isolation, processing static AST analysis in p50=1.15ms and full multi-stage detonation in p50=356.53ms with 100% test pass rate."*
+  *"Architected a real-time dependency analysis scanner with FastAPI, WebSockets, and Docker container isolation, processing static AST analysis in p50=6.25ms (<1KB) and full multi-stage detonation with 108/108 unit/integration test pass rate."*
 
 - **Option 3 (DevSecOps & Platform Defense):**  
-  *"Developed a CI/CD supply-chain security gate mapping findings to MITRE ATT&CK techniques, blocking zero-day Trojan Source (CVE-2021-42574) and credential harvesting with 83/83 unit/integration tests and automated HTML audit reporting."*
+  *"Developed a CI/CD supply-chain security gate mapping findings to MITRE ATT&CK techniques, blocking malicious packages without a published advisory (such as Trojan Source CVE-2021-42574 and credential harvesting) with standardized 0/1/2 exit codes and automated HTML audit reporting."*
 
 ---
 

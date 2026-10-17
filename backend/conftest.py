@@ -1,13 +1,10 @@
+import os
 import sys
 
-def pytest_configure(config):
-    if hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
+# Ensure backend root is on sys.path
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+# Enable weak sandbox mode for local pytest execution unless explicitly disabled
+os.environ.setdefault("SUPPLYSHIELD_ALLOW_WEAK_MODE", "1")

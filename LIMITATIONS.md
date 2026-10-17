@@ -93,12 +93,30 @@ The gateway rate limiter (`RateLimitMiddleware`) uses an in-memory sliding windo
 
 ---
 
-## 7. Summary Table: Limitations vs Defenses
+## 7. Known Evasions That Still Work (Honest Technical Matrix)
+
+SupplyShield adheres to rigorous honesty: below is an explicit catalog of evasion techniques that an adversary could employ against the current architecture, with a root-cause explanation and technical mitigation path for each.
+
+| Evasion Technique | Technical Explanation & Root Cause | Recommended Production Mitigation |
+| :--- | :--- | :--- |
+| **Spawn child without hook in weak mode** | In weak host mode, child processes spawned via raw exec or uninstrumented binaries (or `python -S`/`-I`) can escape Python-level `sitecustomize` hooks. | Enforce strict Docker container isolation (`--pids-limit 50`, `--cap-drop ALL`), ensuring kernel cgroups supervise all descendant PIDs. |
+| **Native code / ctypes direct syscalls** | Pure C extensions (`.so`, `.pyd`) or direct Win32/libc syscalls through `ctypes` bypass Python's PEP 578 audit hooks and monkeypatched builtins. | Disallow binary build wheels via `--no-binary :all:` or trace process execution with kernel-level eBPF / seccomp-bpf filters. |
+| **VM / Sandbox fingerprinting via `/.dockerenv`** | Malware checks `os.path.exists('/.dockerenv')` or `/proc/self/cgroup` and terminates execution cleanly without detonating its payload. | Execute detonation inside ephemeral microVMs (e.g. AWS Firecracker) and remove recognizable container artifact indicators from the rootfs. |
+| **OS-gated payloads (Windows in Linux)** | Malware inspecting `sys.platform == 'win32'` or querying Windows registry (`winreg`) remains dormant inside a Linux Docker container. | Deploy multi-platform detonation nodes (Linux container worker + Windows Hyper-V container worker) guided by package classifiers. |
+| **No-network second stage unretrieved** | In Docker container mode with `--network none`, droppers failing external HTTP/DNS queries cannot download secondary payloads. | Employ static URL extraction in AST paired with an in-sandbox mock network sink (fake HTTP/DNS responder) to capture download requests. |
+| **CPU busy-wait loop (`while time.time() < t: pass`)** | Active CPU spin loops cannot be fast-forwarded by sleep-skipping and trigger a 10s watchdog kill without executing deferred logic. | Implement synthetic virtual clock time shifting at runtime or prioritize watchdog-killed packages as `INCONCLUSIVE` (SUSPICIOUS). |
+| **Scoring oracle via iterative probing** | Attackers repeatedly submitting modified packages could deduce threshold boundaries if exact score deltas or internal criteria are disclosed. | Restrict public API errors to high-level classifications; enforce client API key authentication and IP rate limits on all endpoints. |
+
+---
+
+## 8. Summary Table: Limitations vs Defenses
 
 | Limitation | Impact | SupplyShield Countermeasure | Status |
 | :--- | :--- | :--- | :---: |
 | **Weak Sandbox on Windows** | No kernel cgroup isolation | Audit hooks, env sanitization, warning flag `SANDBOX-MODE-WEAK` | ⚠️ Documented Fallback |
 | **Busy Loop Time Bomb** | Dynamic stage 2 unexecuted | Watchdog hard kill + MITRE `T1497.003` alert | ⚠️ Partial Defense |
 | **Targeted Environment Guard** | Dynamic execution evaded | AST static engine scans inactive branches | ✅ Covered by Static AST |
-| **Native C Extensions** | Uninspected binary machine code | Out of scope for pure AST engine | ❌ Documented Limitation |
+| **Native C Extensions** | Uninspected binary machine code | Out of scope for pure AST engine; flagged via `.pth` and binary inspect | ⚠️ Flagged via Static Scan |
 | **Deep Obfuscation (>3 layers)** | Inner AST recursion halted | High Shannon entropy detection alerts on packed data | ✅ Flagged via Entropy |
+| **Scoring Oracle** | Threshold boundary discovery | Rate limiting, generic error messages, API key authentication | ✅ Mitigated |
+

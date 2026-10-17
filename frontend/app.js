@@ -919,6 +919,10 @@ function updateThreatDashboard(report) {
         plainLabel = "Dangerous: do not install";
         bannerClass = "danger";
         iconHtml = '<i class="fa-solid fa-triangle-exclamation" style="color: var(--color-critical);"></i>';
+    } else if (verdict === "INCONCLUSIVE") {
+        plainLabel = "Inconclusive (fail-closed)";
+        bannerClass = "suspicious";
+        iconHtml = '<i class="fa-solid fa-circle-question" style="color: var(--color-medium);"></i>';
     } else if (verdict === "SUSPICIOUS" || verdict === "REVIEW") {
         plainLabel = "Needs a human review";
         bannerClass = "suspicious";
@@ -931,7 +935,21 @@ function updateThreatDashboard(report) {
     }
 
     if (techBadge) {
+        techBadge.textContent = verdict;
         techBadge.className = `badge-tag ${bannerClass === "danger" ? "badge-critical" : (bannerClass === "suspicious" ? "badge-medium" : "badge-clean")}`;
+    }
+
+    // Render NO ISOLATION warning badge if running without container isolation
+    const isolationBadge = document.getElementById("isolation-mode-badge");
+    if (isolationBadge) {
+        if (report.isolation_label === "NO ISOLATION") {
+            isolationBadge.textContent = "NO ISOLATION (Host Mode)";
+            isolationBadge.className = "badge-tag badge-critical";
+            isolationBadge.classList.remove("hidden");
+        } else {
+            isolationBadge.textContent = "Docker Container Isolated";
+            isolationBadge.className = "badge-tag badge-clean";
+        }
     }
 
     if (bannerBox) {

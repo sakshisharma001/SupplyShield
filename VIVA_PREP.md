@@ -239,3 +239,90 @@ Both received a score of 40 (`SUSPICIOUS`). This demonstrates the classic securi
 **Answer:** **Layers 1, 2, and 3 are decoded and analyzed; layers 4 and 5 are not parsed into AST nodes.** To prevent parser Denial-of-Service and decompression zip bombs, SupplyShield enforces `MAX_DECODE_DEPTH = 3`. While our high Shannon entropy detector (`SEC-ENT-006`) will still raise an alert for suspicious high-entropy strings, the deepest inner logic is not unpacked. This is a deliberate, documented trade-off between parser safety and analysis depth.
 - **Code Reference:** [ast_analyzer.py](file:///backend/engine/ast_analyzer.py#L346-L387) and [LIMITATIONS.md](file:///LIMITATIONS.md#L72-L84).
 
+---
+
+## Section 8: Security Review Hardening, Fail-Closed Architecture & Statistical Integrity (Q41–Q55)
+
+### Q41: What is the "Fail-Closed" principle in SupplyShield, and how is it implemented?
+**Answer:** On any syntax error, recursion error, memory fault, timeout, crash, or missing isolation, the package verdict must **never be CLEAN** and must never return an unhandled 500 error. In `backend/engine/risk_scorer.py`, `compute_assessment` evaluates error flags (`is_ast_fault`, `is_sandbox_fault`), enforces a minimum score floor of 50.0, and sets the verdict to `INCONCLUSIVE` (treated as at least `SUSPICIOUS`, action `MANUAL_REVIEW_REQUIRED`).
+- **Code Reference:** [risk_scorer.py](file:///backend/engine/risk_scorer.py) lines 50–80.
+- **Honest Limitation:** Legitimate packages written with syntax newer than the host runtime (e.g., Python 3.13 features on a 3.12 runner) will trigger a SyntaxError and be marked INCONCLUSIVE/SUSPICIOUS.
+
+### Q42: Why is Docker container isolation preferred over Python PEP 578 audit hooks?
+**Answer:** Python `sys.addaudithook` operates strictly inside the CPython interpreter. If a sample invokes native C code via `ctypes` (`ctypes.CDLL('libc.so.6')`), it directly issues kernel syscalls that completely bypass Python audit callbacks. Docker enforces operating system kernel namespaces and cgroups (`--network none`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=64m`), containing even raw machine code.
+- **Code Reference:** [sandbox.py](file:///backend/engine/sandbox.py) `build_docker_cmd`.
+- **Honest Limitation:** On machines lacking Docker, host fallback mode (`WEAK_HOST_SUBPROCESS`) is refused by default and requires explicit `SUPPLYSHIELD_ALLOW_WEAK_MODE=1`, labeling all output as NO ISOLATION.
+
+### Q43: Why must WebSocket `/ws/telemetry` and `/ws/scan` validate the HTTP Origin header?
+**Answer:** Web browsers enforce the Same-Origin Policy (SOP) on HTTP requests, but **do not enforce SOP on WebSockets**. Any malicious webpage visited in a browser could initiate a WebSocket handshake to `ws://localhost:8000/ws/scan` (Cross-Site WebSocket Hijacking). In `main.py` and `websocket_feed.py`, we validate the incoming `Origin` header against `ALLOWED_WS_ORIGINS` and reject untrusted origins with HTTP 403.
+- **Code Reference:** [main.py](file:///backend/main.py) and [websocket_feed.py](file:///backend/api/websocket_feed.py).
+- **Honest Limitation:** Origin headers are set by browsers; CLI tools or custom scripts (`curl`) can spoof Origin headers, requiring API key authentication alongside Origin checks.
+
+### Q44: How does SupplyShield prevent drive-by Cross-Site Request Forgery (CSRF) on file upload endpoints?
+**Answer:** Standard cross-origin HTML forms can submit multipart POSTs to `/api/scan/package` without triggering a CORS preflight. We enforce a custom header guard in `main.py`: multipart requests must include `X-Requested-With: XMLHttpRequest` or `X-API-Key`. Cross-origin `<form>` tags cannot attach custom headers, blocking drive-by uploads with HTTP 403 Forbidden.
+- **Code Reference:** [main.py](file:///backend/main.py) CSRF middleware.
+- **Honest Limitation:** Permissive CORS configurations (`*`) would allow fetch-based CSRF with headers; CORS is strictly bound to localhost origins.
+
+### Q45: How does SupplyShield defend against DNS Rebinding attacks?
+**Answer:** An attacker can point a malicious domain to `127.0.0.1` via short-TTL DNS records. Starlette's `TrustedHostMiddleware` in `backend/main.py` verifies the HTTP `Host` header against `ALLOWED_HOSTS` (`localhost`, `127.0.0.1`). Any request bearing an external domain host header is rejected with HTTP 400 Bad Request.
+- **Code Reference:** [main.py](file:///backend/main.py).
+- **Honest Limitation:** Accessing SupplyShield across a local LAN IP requires explicitly whitelisting that IP in `config.py`.
+
+### Q46: How does the audit ledger ensure cryptographic tamper-evidence?
+**Answer:** In `backend/database.py`, every scan record computes a cryptographic SHA-256 hash: `record_hash = SHA-256(prev_hash + package_name + verdict + score + findings_json + timestamp)`. Each row stores the previous row's hash. The `verify_audit_chain()` function and `cli.py audit-verify` command sequentially verify the chain; any modified or deleted record breaks the sequence.
+- **Code Reference:** [database.py](file:///backend/database.py) and [cli.py](file:///backend/cli.py).
+- **Honest Limitation:** A host administrator with write access could recalculate the entire chain forward; enterprise deployments anchor tip hashes to external notaries (Sigstore/Rekor).
+
+### Q47: How is the gateway rate limiter protected against memory exhaustion?
+**Answer:** In `backend/main.py`, the in-memory rate-limiter store is bounded by `MAX_TRACKED_IPS = 10,000`. Stale IP timestamps older than 10 minutes are periodically purged. Furthermore, client IP resolution ignores unvalidated `X-Forwarded-For` headers unless `TRUSTED_PROXY=True` is enabled.
+- **Code Reference:** [main.py](file:///backend/main.py).
+- **Honest Limitation:** The limiter is single-process; multi-worker cluster deployments require a shared Redis backend.
+
+### Q48: Why lead with Precision, Recall, and F1-Score instead of Accuracy in benchmarks?
+**Answer:** Security datasets have severe class imbalance (50 benign : 22 malicious in our benchmark; in real registries, benign packages outnumber malware 10,000:1). A trivial model guessing CLEAN every time achieves 69.4% accuracy with 0% recall. Precision and Recall evaluate threat interception and false positive resistance independent of class distribution.
+- **Code Reference:** [evaluate.py](file:///benchmarks/evaluate.py) and [RESULTS.md](file:///benchmarks/RESULTS.md).
+- **Honest Limitation:** High recall on 22 modeled samples does not guarantee zero false negatives against unmodeled zero-day evasions.
+
+### Q49: What is a Wilson 95% Confidence Interval and why is it reported?
+**Answer:** Point estimates (like 100% recall) on small test sets are statistically incomplete. The Wilson score interval calculates confidence bounds for binomial proportions without normal approximations. On our 22 malicious samples, our 95% Wilson interval for recall is `[85.13%, 100.00%]`.
+- **Code Reference:** [evaluate.py](file:///benchmarks/evaluate.py).
+- **Honest Limitation:** Tightening interval width requires scaling the benchmark corpus to thousands of samples.
+
+### Q50: How does SupplyShield defend its AST static analyzer against DoS attacks?
+**Answer:** In `backend/engine/ast_analyzer.py`, we enforce three bounds:
+1. `MAX_AST_NODES = 50,000` halts traversal on oversized trees.
+2. `MAX_TOTAL_DECODED_BYTES = 500,000` prevents exponential memory expansion.
+3. `MAX_RECURSION_DEPTH = 3` bounds nested unpacking; any `RecursionError` fails closed to `INCONCLUSIVE`.
+- **Code Reference:** [ast_analyzer.py](file:///backend/engine/ast_analyzer.py).
+- **Honest Limitation:** Code past node 50,000 is not analyzed, but the package is flagged as suspicious.
+
+### Q51: How does dynamic sleep-skipping work across different synchronization primitives?
+**Answer:** In `backend/engine/sandbox.py`, we intercept `time.sleep()`, `threading.Event().wait()`, and `select.select()`, clamping timeouts to 0.05 seconds while recording finding `DYN-SLEEP-001` with the requested duration.
+- **Code Reference:** [sandbox.py](file:///backend/engine/sandbox.py).
+- **Honest Limitation:** CPU-bound busy loops (`while time.time() < target: pass`) cannot be fast-forwarded and trigger the 10-second watchdog SIGKILL.
+
+### Q52: Why standardize CLI exit codes to 0, 1, and 2?
+**Answer:** In `backend/cli.py`:
+- `0`: Clean package.
+- `1`: Suspicious / Inconclusive package.
+- `2`: Critical malicious package.
+This allows CI/CD workflows to distinguish between ambiguous warnings requiring manual review (exit 1) and confirmed critical threats that block builds (exit 2).
+- **Code Reference:** [cli.py](file:///backend/cli.py).
+- **Honest Limitation:** Naive CI scripts checking `exit != 0` will fail on both 1 and 2.
+
+### Q53: What is combosquatting and how is it detected?
+**Answer:** Combosquatting combines legitimate brand names with common affixes (e.g., `python-requests`, `requests-utils`). In `ast_analyzer.py`, `check_typosquat()` tests both Levenshtein edit distance (<=2) and token prefix/suffix patterns against a bounded list of popular packages.
+- **Code Reference:** [ast_analyzer.py](file:///backend/engine/ast_analyzer.py).
+- **Honest Limitation:** Can trigger on legitimate extensions (e.g. `requests-toolbelt`); assigned MEDIUM severity (score 25) requiring additional corroborating indicators.
+
+### Q54: How does SupplyShield detect Trojan Source attacks without false positives on RTL languages?
+**Answer:** Trojan Source (CVE-2021-42574) uses Unicode Bidi override characters (`\u202E`, `\u202D`) to reverse visual display. In `ast_analyzer.py`, `check_trojan_source_line()` flags Bidi overrides, but exempts comment lines containing genuine Arabic/Hebrew script with balanced formatting.
+- **Code Reference:** [ast_analyzer.py](file:///backend/engine/ast_analyzer.py) `check_trojan_source_line`.
+- **Honest Limitation:** Bidi characters inside executable string literals are always flagged.
+
+### Q55: What is a scoring oracle attack and how is it mitigated?
+**Answer:** An adversary repeatedly submitting code variations to deduce detection thresholds. We mitigate this by rate limiting endpoints, returning high-level categorical verdicts rather than fine numeric deltas in errors, and requiring API keys on report endpoints.
+- **Code Reference:** [routes_scan.py](file:///backend/api/routes_scan.py) and [main.py](file:///backend/main.py).
+- **Honest Limitation:** Does not protect against white-box attackers who have direct access to open-source scoring weights.
+
+
