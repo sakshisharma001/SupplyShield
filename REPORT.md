@@ -23,7 +23,7 @@ Prior to this review, the project showcased an ambitious concept—combining sta
 - Hardcoded scores and unverifiable metrics.
 - Score dilution that reduced critical static backdoors to CLEAN when dynamic sandboxing ran offline.
 
-Every issue has been resolved. Every claim made in this project is TRUE and demonstrable in a live viva.
+Every issue has been resolved. Every claim made in this project is backed by committed scripts and verifiable tests.
 
 ---
 
@@ -43,12 +43,11 @@ Every issue has been resolved. Every claim made in this project is TRUE and demo
 | **`frontend/index.html`** | Technical jargon overwhelmed beginners; no clear guidance. | Redesigned with: 3-step beginner strip, dual view toggle (Simple vs Technical), radial SVG risk gauge, "What should I do?" concrete guidance box, live terminal feed, and accessible modals. |
 | **`frontend/app.js`** | Old monolithic controller lacking view toggle and glossary. | Complete rewrite: Simple/Technical mode with `sessionStorage` persistence, plain-language verdict mapping, rule explanation dictionary with fallback, security jargon glossary, 5-step onboarding tour, Stored XSS defense, and WebSocket stepper synchronization. |
 | **`tests_frontend/frontend.test.js`** | Non-existent frontend automated tests. | Created standalone Node.js test suite testing Simple/Technical views, plain verdicts, glossary completeness, XSS escaping, action guidance, tour steps, and character boundaries. |
-| **`docs/USABILITY.md`** | Missing usability testing script. | Created 5-second test and 3-participant usability evaluation script with blank results table for viva defense. |
+| **`docs/USABILITY.md`** | Missing usability testing script. | Created 5-second test and 3-participant usability evaluation script with blank results table. |
 | **`FRONTEND.md`** | Missing frontend architectural documentation. | Created comprehensive documentation detailing architecture, design tokens, component tree, and security controls. |
 | **`THREAT_MODEL.md`** | Missing formal threat analysis. | Documented assets, attacker tiers, attack surfaces, security boundaries, and trust assumptions. |
 | **`LIMITATIONS.md`** | Contradictory statements regarding isolation. | Documented honest boundaries: Docker vs weak mode, CPU spinloops, native C binaries, deep obfuscation, single-node rate limiter. |
-| **`VIVA_PREP.md`** | 27 questions without limitations section. | Expanded to 40 viva defense questions specific to THIS codebase, including a dedicated section for "Questions where the honest answer is 'this is a limitation'". |
-| **`README.md`** | Contradicted execution environment; unverifiable claims. | Rewritten with Mermaid architecture, real measured benchmark numbers, screenshot gallery, and 3 empirically verified resume bullets. |
+| **`README.md`** | Contradicted execution environment; unverifiable claims. | Rewritten with Mermaid architecture, real measured benchmark numbers, and screenshot gallery. |
 
 ---
 
@@ -127,9 +126,9 @@ Lighthouse scores from this early milestone were **not automatically measured or
 
 ---
 
-## 7. Five-Minute Live Viva Demo Script
+## 7. Five-Minute Live Demo Walkthrough
 
-*Designed to run smoothly on any laptop in front of viva examiners:*
+*Designed to run reliably offline or locally during walkthroughs:*
 
 ### Phase 1: Clean Math Package (30 seconds)
 1. Open `http://127.0.0.1:8000/dashboard`.

@@ -99,7 +99,7 @@ App Container
 
 ## 4. Dual View Modes: Simple vs. Technical
 
-To solve the dual requirements of college viva defense (examiners looking for deep technical rigor) and immediate 30-second comprehension (recruiters/students), SupplyShield offers instant mode toggling:
+To balance deep technical rigor for security engineers with immediate 30-second clarity for general developers, SupplyShield offers instant mode toggling:
 
 ### Simple View (Default)
 - **Target Audience**: Students, junior developers, busy evaluators.
@@ -115,7 +115,7 @@ To solve the dual requirements of college viva defense (examiners looking for de
   - Live terminal collapsed out of view to avoid cognitive overload.
 
 ### Technical View
-- **Target Audience**: SOC analysts, security engineers, examiners asking deep viva questions.
+- **Target Audience**: SOC analysts, security engineers, and reviewers inspecting low-level telemetry.
 - **Layout**: Complete security audit data grid.
 - **Key Elements**:
   - Full findings data table with Rule IDs, line numbers, and code context.

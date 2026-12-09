@@ -1,9 +1,9 @@
-# SupplyShield Usability Testing Guide & Viva Defense Protocol
+# SupplyShield Usability Testing Guide
 
-This usability testing protocol is designed to evaluate whether a first-time viewer (such as an academic viva examiner, recruiter, or non-security developer) can understand SupplyShield within **30 seconds** without verbal coaching or external explanation.
+This usability testing protocol evaluates whether a first-time user (such as a software developer or security reviewer) can understand SupplyShield within **30 seconds** without external explanation.
 
 > [!IMPORTANT]
-> **Ground Rule**: Results are not pre-fabricated or invented. The test results table below is deliberately blank to be filled in live during your defense, user study, or placement viva.
+> **Ground Rule**: Results are not pre-fabricated or invented. The test results table below is deliberately blank to be populated during live usability testing.
 
 ---
 
@@ -27,7 +27,7 @@ Determine if a first-time user can immediately identify the core purpose and val
 
 ### Participant Profiles
 - **Participant 1 (Non-Security Developer / Junior Student)**: Familiar with `pip install`, has no prior training in AST parsing, MITRE ATT&CK, or sandbox detonation.
-- **Participant 2 (Placement Evaluator / Viva Examiner)**: Senior technical assessor verifying architectural rigor, UX clarity, and safety claims.
+- **Participant 2 (Senior Reviewer / Maintainer)**: Technical assessor verifying architectural rigor, UX clarity, and safety claims.
 - **Participant 3 (Security Analyst / SOC Responder)**: Assesses technical depth, MITRE technique accuracy, and report export utility.
 
 ---

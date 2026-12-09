@@ -3,7 +3,7 @@
 **Date:** 2026-10-15  
 **Auditor:** Senior Security Engineer & Code Reviewer  
 **Scope:** SupplyShield Core Detection Engines, Dynamic Sandbox, API Gateways, Frontend SOC Dashboard, and Documentation  
-**Target:** College Placement & Technical Viva Defense Readiness
+**Target:** Architecture & Security Hardening Readiness
 
 ---
 
@@ -11,7 +11,7 @@
 
 SupplyShield is designed as an autonomous multi-layer software supply-chain security auditing system combining Python AST static analysis, dynamic subprocess execution, risk scoring, and a real-time web dashboard.
 
-While the project features a structured modular layout and real AST parsing rules, the audit identified **critical architectural gaps, safety illusions, security vulnerabilities, and classification inaccuracies** that would fail a rigorous technical viva or senior code review. 
+While the project features a structured modular layout and real AST parsing rules, the audit identified **critical architectural gaps, safety illusions, security vulnerabilities, and classification inaccuracies** that would fail a rigorous security code review. 
 
 This document provides a factual, line-by-line verification of the 7 core audit questions, documenting what is real, what is flawed, and what must be addressed.
 
@@ -149,4 +149,4 @@ This document provides a factual, line-by-line verification of the 7 core audit 
 - **Phase 4:** Harden REST APIs with API Key authentication, request size bounds, and context-aware HTML escaping for report generation and dashboard feeds.
 - **Phase 5:** Build `benchmarks/` evaluation suite measuring real false-positive and detection rates across real benign and malicious packages.
 - **Phase 6:** Modernize automated test suites and CI pipeline.
-- **Phase 7:** Revamp documentation (`THREAT_MODEL.md`, `LIMITATIONS.md`, `VIVA_PREP.md`, `README.md`) with zero unverified claims.
+- **Phase 7:** Revamp core documentation (`THREAT_MODEL.md`, `LIMITATIONS.md`, `README.md`) with zero unverified claims.

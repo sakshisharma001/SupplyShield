@@ -34,7 +34,6 @@
 - 🧪 **[benchmarks/REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md)** — Real-world false-positive study across 50 top PyPI sdists (1,086 files).
 - 🛡️ **[THREAT_MODEL.md](THREAT_MODEL.md)** — Formal threat model: assets, attack surfaces, adversaries, and security boundaries.
 - ⚠️ **[LIMITATIONS.md](LIMITATIONS.md)** — Honest documentation of sandbox boundaries, known bypasses, and design constraints.
-- 🎓 **[MOCK_VIVA.md](MOCK_VIVA.md)** & **[VIVA_PREP.md](VIVA_PREP.md)** — Viva defense & technical interview Q&A guides.
 - 🔍 **[AUDIT.md](AUDIT.md)** — Initial pre-hardening vulnerability audit (archived in context of [REPORT.md](REPORT.md)).
 
 ---
@@ -226,7 +225,7 @@ SupplyShield/
 ├── .github/          # CI/CD security audit workflows, issue templates, and PR template
 ├── backend/          # FastAPI REST gateway, AST static engine, dynamic sandbox, and risk scorer
 ├── benchmarks/       # Empirical evaluation across 72 labeled synthetic samples + DataDog/PyPI studies
-├── docs/             # Usability testing protocol, presentation pitch scripts, and screenshots
+├── docs/             # Usability testing guide and dashboard screenshots
 ├── eval/             # Lightweight 20-sample synthetic dataset and precision/recall runner
 ├── frontend/         # SOC dashboard and beginner-friendly user interface
 ├── samples/          # Sanitized, inert educational test fixtures (DO_NOT_RUN)
@@ -267,21 +266,6 @@ Passed AST structural checks and container sandbox detonation with risk score `0
 ### 3. Persistent SQLite Audit Ledger & History Inspection
 Inspects historical package scans, risk scores, SLSA levels, and generated audit reports with fast search and verdict filtering.
 ![History View](docs/screenshots/history_view.png)
-
----
-
-## 💼 Placement & Resume Bullet Options (Empirically Measured)
-
-*Every metric below is backed by committed scripts in `benchmarks/` and `eval/`, reproducible via `python benchmarks/evaluate.py` and `python eval/run_eval.py`:*
-
-- **Option 1 (Security Engineering & Malware Analysis):**  
-  *"Built a Python supply-chain malware scanner (AST compiler visitor + PEP 578 audit hooks + Docker isolation), achieving 100.00% recall (95% CI: [85.13%, 100.00%]) and 100.00% precision on 72 labeled synthetic samples, 3/5 package detections on inert DataDog PyPI malware samples, and an empirical 76% FPR study across top-50 real PyPI sdists."*
-
-- **Option 2 (Full-Stack & Systems Performance):**  
-  *"Engineered a FastAPI + WebSocket + SQLite security scanner with SHA-256 hash-chained audit logs, fail-closed `INCONCLUSIVE` handling, and CSRF/Origin/TrustedHost defenses; verified with 113 pytest backend tests and 12 Node.js frontend tests (small-file AST p50 = 3.95 ms)."*
-
-- **Option 3 (DevSecOps & CI/CD Security):**  
-  *"Built a CI/CD supply-chain CLI gate mapping findings to MITRE ATT&CK with standardized 0/1/2 exit codes, optional Gemini API snippet explanation (`<=500` chars via `backend/services/ai_explain.py`), and HTML-escaped compliance reporting."*
 
 ---
 

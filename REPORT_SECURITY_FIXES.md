@@ -1,6 +1,6 @@
 # SupplyShield Comprehensive Security Review & Vulnerability Fix Report
 
-> **Prepared for:** Senior Application-Security Engineering Viva & Placement Technical Defense  
+> **Scope:** Application-Security Hardening & Verification Report  
 > **Target Project:** SupplyShield (Autonomous Supply-Chain Malware Scanner)  
 > **Methodology:** Strict Scientific Integrity — Reproduce First, Commit Verifiable Tests, Fail-Closed Architecture, Zero Fabricated Metrics.
 
@@ -188,7 +188,7 @@ To verify the figures in this report independently on any evaluation host:
 
 ---
 
-## 6. Documented Limitations & Viva Honesty Disclosures
+## 6. Documented Limitations & Honest Disclosures
 
 In accordance with Ground Rule 4, any behavior that cannot be completely prevented is documented honestly in [LIMITATIONS.md](file:///c:/Users/saksh/OneDrive/Apps/Designer/Desktop/Personal/LIMITATIONS.md):
 

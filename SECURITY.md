@@ -1,6 +1,6 @@
 # Security Policy & Responsible Use Disclosure
 
-> **Notice:** SupplyShield is an **academic prototype and educational demonstration system** developed for university placement and engineering viva evaluation. It is **not** a commercially supported production security appliance.
+> **Notice:** SupplyShield is an **open-source research prototype and educational security scanner** built to evaluate untrusted packages safely. It is **not** a commercially supported production security appliance.
 
 ---
 
@@ -11,7 +11,7 @@ SupplyShield includes test samples and static AST detection heuristics simulatin
 - **Authorized Scope:** The detection engines, test harnesses, and detonation routines are intended strictly for:
   - Auditing packages before installation in local development environments.
   - Educational study of software supply-chain security and Python AST parsing.
-  - Academic demonstration, research, and placement defense.
+  - Academic demonstration and reproducible security research.
 - **Prohibited Use:**
   - Using any code snippet or sample found in this repository for malicious activities, unauthorized access, or attacks on third-party infrastructure.
   - Executing inert samples outside the isolated container sandbox.
