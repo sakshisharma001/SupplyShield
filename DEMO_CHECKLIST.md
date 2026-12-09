@@ -21,11 +21,12 @@
 - [ ] **4. Docker Daemon Status:**
   - Launch Docker Desktop.
   - Verify container engine: `docker ps`.
-  - *(Note: If Docker is not running or unavailable, SupplyShield gracefully falls back to `WEAK_HOST_SUBPROCESS` mode with an informative banner. Be prepared to explain this as an architectural design choice!)*
+  - *(Note: If Docker is not running, SupplyShield FAILS CLOSED with verdict `INCONCLUSIVE` by default. For local demos without Docker, explicitly set `$env:SUPPLYSHIELD_ALLOW_WEAK_MODE="1"` in PowerShell before starting Uvicorn — the UI will show a red `NO ISOLATION (Host Mode)` badge, which demonstrates the fail-closed security guarantee!)*
 - [ ] **5. Start Backend Server:**
-  - Command:
-    ```bash
-    python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+  - Command (from repo root):
+    ```powershell
+    $env:SUPPLYSHIELD_ALLOW_WEAK_MODE="1"
+    python -m uvicorn --app-dir backend main:app --host 127.0.0.1 --port 8000
     ```
   - Look for terminal confirmation:
     - `[+] SupplyShield AST static analyzer initialized.`
@@ -47,15 +48,15 @@
     ```bash
     curl http://127.0.0.1:8000/api/health
     ```
-  - Confirm HTTP 200 response with `"status": "ONLINE"`.
+  - Confirm HTTP 200 response with `"status": "HEALTHY"`.
 
 ---
 
 ## T-3 Minutes: Warm-Up Dry Run
 - [ ] **8. Run 1 Clean Dry-Run Scan:**
   - In the dashboard, click **Preset: "Safe Package"**.
-  - Click **"Run Full Analysis"**.
-  - Confirm: Score `0 / 100`, Verdict: `CLEAN (Low Risk)`, stepper finishes in <1 second.
+  - Click **"Scan code"**.
+  - Confirm: Score `0 / 100`, Verdict: `CLEAN` (`Looks safe`), stepper finishes cleanly.
 - [ ] **9. Clean History Ledger for Fresh Presentation:**
   - If you ran test scans earlier, run:
     ```bash

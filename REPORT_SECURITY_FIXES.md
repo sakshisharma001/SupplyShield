@@ -95,27 +95,33 @@ The exact same 72 samples were evaluated against **Bandit 1.9.4** and **Semgrep 
 1. **Why SupplyShield outperforms SAST on supply-chain malware:** Supply-chain malware abuses legitimate Python system APIs (`socket.socket`, `os.environ`, `time.sleep`, `subprocess.Popen`) rather than application bugs like SQL injection. SupplyShield combines AST lifecycle hooks (`setup.py`, `.pth`) with runtime canary tripwires that SAST cannot detect.
 2. **Where Bandit / Semgrep outperform SupplyShield:** Bandit flagged `33_xml_element_parser.py` (B405/B314 insecure XML entity expansion) and `50_bloom_filter_mock.py` (B324 weak MD5/SHA1 hashing). SupplyShield deliberately treats MD5 and XML parsing as standard library behavior to prevent false alarms on package utility functions. Semgrep provides inter-procedural taint analysis across deep function call graphs in enterprise codebases.
 
-### E. Latency Breakdown by File-Size Buckets & Full Pipeline
+### E. Latency Breakdown by File-Size Buckets & Full Pipeline (From Current `benchmarks/evaluate.py` Run)
 
 | Size Bucket | Sample Count | p50 (Median) | p90 | p95 | p99 | Max | Mean |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Small (<1KB)** | 76 | `6.25 ms` | `12.89 ms` | `15.29 ms` | `18.11 ms` | `23.30 ms` | `6.82 ms` |
-| **Medium (1KB-5KB)** | 3 | `64.34 ms` | `81.33 ms` | `81.33 ms` | `81.33 ms` | `81.33 ms` | `63.06 ms` |
-| **Large (>5KB)** | 2 | `5393.85 ms` | `5905.94 ms` | `5905.94 ms` | `5905.94 ms` | `5905.94 ms` | `5649.90 ms` |
-| **Full Pipeline (Weak Mode)** | 72 | `395.02 ms` | `532.03 ms` | `606.01 ms` | `685.77 ms` | `4319.73 ms` | `429.21 ms` |
-| **Full Pipeline (Docker Mode)** | — | *Est. ~450–750 ms* | *Est. ~850 ms* | *Est. ~1200 ms* | *Est. ~2500 ms* | *10,000 ms* | *Est. ~620 ms* |
+| **Small (<1KB)** | 76 | `3.95 ms` | `6.99 ms` | `8.28 ms` | `8.95 ms` | `13.39 ms` | `4.34 ms` |
+| **Medium (1KB-5KB)** | 3 | `28.92 ms` | `47.93 ms` | `47.93 ms` | `47.93 ms` | `47.93 ms` | `35.23 ms` |
+| **Large (>5KB)** | 2 | `2595.75 ms` | `2791.24 ms` | `2791.24 ms` | `2791.24 ms` | `2791.24 ms` | `2693.5 ms` |
+| **Full Pipeline (Weak Mode)** | 72 | `337.63 ms` | `422.65 ms` | `440.86 ms` | `561.45 ms` | `4788.26 ms` | `409.65 ms` |
+| **Docker Container Mode** | — | *Not measured* | *Not measured* | *Not measured* | *Not measured* | *Not measured* | *Docker unavailable on Windows host* |
 
-### F. Real-World In-The-Wild Malware Dataset (DataDog Repository)
+### F. Real-World In-The-Wild Malware Dataset & Top-50 PyPI Study
 
-A subset of 9 files from 5 distinct malicious PyPI packages was fetched from `DataDog/malicious-software-packages-dataset` and evaluated strictly as inert text:
+- **DataDog Malware Subset (`benchmarks/samples/datadog_real/`, 9 files across 5 PyPI packages, inert static text only):**
+  - **File-Level Recall:** **3 / 9 (33.3%)** | **Package-Level Recall:** **3 / 5 (60.0%)**
 
-| Real Malware Sample | Size | Origin / Payload Vector | Static Score | Findings Flagged | Engine Status |
-| :--- | :---: | :--- | :---: | :---: | :---: |
-| `datadog_0wneg_setup.py` | 2563 B | Real PyPI (PostInstallCommand PoC touch) | 0 | `None (PoC touch file)` | *FLAGGED_AS_HEURISTIC* |
-| `datadog_1337test_src_file.py` | 4117 B | Real PyPI (Discord Token Stealer & C2 Exfiltration) | 63 | `SEC-IMP-002, SEC-NET-003` | **DETECTED** |
-| `datadog_EZBEAMER___init__.py` | 151166 B | Real PyPI (BlankOBF Multi-layer Exec Dropper) | 35 | `SEC-DYN-001` | **DETECTED** |
-| `datadog_PaypalOtpBypass___init__.py` | 151978 B | Real PyPI (BlankOBF Multi-layer Exec Dropper) | 35 | `SEC-DYN-001` | **DETECTED** |
-| `datadog_Roblox-com_setup.py` | 264 B | Real PyPI (Typosquat Dependency Confusion Stealer) | 0 | `None (Setup requires)` | *FLAGGED_AS_HEURISTIC* |
+| Real Malware Sample | Package | Size | Origin / Payload Vector | Static Score | Findings Flagged | Engine Status |
+| :--- | :---: | :---: | :--- | :---: | :---: | :---: |
+| `datadog_0wneg_setup.py` | `0wneg` | 2653 B | Real PyPI (PostInstallCommand PoC file touch) | 0 | `None` | **MISSED** |
+| `datadog_1337test_src_file.py` | `1337test` | 4117 B | Real PyPI (Discord Token Stealer & Exfiltration) | 63 | `SEC-IMP-002, SEC-NET-003, SEC-SYS-003` | **DETECTED** |
+| `datadog_EZBEAMER___init__.py` | `EZBEAMER` | 151187 B | Real PyPI (BlankOBF Multi-layer Exec Dropper) | 35 | `SEC-DYN-001` | **DETECTED** |
+| `datadog_PaypalOtpBypass___init__.py` | `PaypalOtpBypass` | 151999 B | Real PyPI (BlankOBF Multi-layer Exec Dropper) | 35 | `SEC-DYN-001` | **DETECTED** |
+| `datadog_Roblox-com_setup.py` | `Roblox-com` | 275 B | Real PyPI (`install_requires` transitive dependencies only) | 0 | `None` | **MISSED** |
+
+*(Packaging boilerplate stubs `datadog_1337test___init__.py`, `datadog_1337test_setup.py`, `datadog_EZBEAMER_setup.py`, and `datadog_PaypalOtpBypass_setup.py` also scored `0` / **MISSED** when scanned alone; see error analysis in [benchmarks/RESULTS.md](file:///c:/Users/saksh/OneDrive/Apps/Designer/Desktop/Personal/benchmarks/RESULTS.md).)*
+
+- **Real Top-50 PyPI Sdist False-Positive Benchmark ([REAL_PYPI_RESULTS.md](file:///c:/Users/saksh/OneDrive/Apps/Designer/Desktop/Personal/benchmarks/REAL_PYPI_RESULTS.md)):** `50` packages (`1,086` `.py`/`.pth` files) scanned statically -> **38 / 50 packages flagged (`76.0%` FPR, Wilson 95% CI `[62.59%, 85.70%]`)**, demonstrating that production build scripts, test suites, and dynamic import helpers trigger un-scoped static rules.
+- **Lightweight Student Synthetic Eval ([eval/run_eval.py](file:///c:/Users/saksh/OneDrive/Apps/Designer/Desktop/Personal/eval/run_eval.py)):** `20` tiny synthetic samples (`10` benign + `10` synthetic suspicious) -> `TP=10`, `FP=0`, `FN=0`, `TN=10` (`100.00%` Precision, `100.00%` Recall).
 
 ---
 
@@ -123,32 +129,8 @@ A subset of 9 files from 5 distinct malicious PyPI packages was fetched from `Da
 
 Both backend and frontend test suites were executed cleanly:
 
-### A. Backend Pytest Suite: 108 / 108 Tests Passing (100%)
-```
-============================= test session starts =============================
-platform win32 -- Python 3.12.5, pytest-9.0.2, pluggy-1.6.0
-rootdir: C:\Users\saksh\OneDrive\Apps\Designer\Desktop\Personal
-configfile: pyproject.toml
-collected 108 items
-
-backend/test_api.py ..........................                           [ 24%]
-backend/test_api_security.py ............                                [ 35%]
-backend/test_ast_hardening.py ...........                                [ 45%]
-backend/test_ast_phase4.py .........                                     [ 53%]
-backend/test_canary_variants.py ......                                   [ 59%]
-backend/test_cli.py ......                                               [ 64%]
-backend/test_custom_rules.py ......                                      [ 70%]
-backend/test_docker_setup.py ....                                        [ 74%]
-backend/test_js_engine.py ....                                           [ 77%]
-backend/test_phase3_api_security.py .......                              [ 84%]
-backend/test_phase6_7_audit_cli.py .....                                 [ 88%]
-backend/test_report_engine.py ....                                       [ 92%]
-backend/test_samples_suite.py ....................                       [100%]
-backend/test_sandbox.py .                                                [100%]
-backend/test_sandbox_hardening.py ....                                   [100%]
-
-============================ 108 passed in 34.56s =============================
-```
+### A. Backend Pytest Suite: 113 / 113 Tests Passing (100%)
+Run `python -m pytest backend/ -v`: `113 passed in 34.91s` across all 16 backend test modules (including `backend/test_eval_and_ai.py`, `backend/test_ast_phase4.py`, `backend/test_phase3_api_security.py`, `backend/test_phase6_7_audit_cli.py`, and `backend/test_sandbox_hardening.py`).
 
 ### B. Frontend TAP Unit Tests: 10 / 10 Tests Passing (100%)
 ```

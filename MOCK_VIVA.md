@@ -13,9 +13,9 @@ Examiners and senior security interviewers immediately notice overstated claims.
 
 | Category | ❌ DON'T SAY THIS (Red Flags) | ✅ DO SAY THIS (Professional & Grounded) |
 | :--- | :--- | :--- |
-| **Detection Quality** | "Our tool has 0% false positives and is 100% foolproof." | "On our 72-package benchmark, the engine achieved a **4.00% False Positive Rate** and **90.91% Recall** using heuristic and behavioral indicators." |
+| **Detection Quality** | "Our tool has 0% false positives and is 100% foolproof." | "On our tuned 72-sample synthetic benchmark, SupplyShield scored **100% recall** (Wilson 95% CI: `[85.13%, 100.00%]`) and **0% FPR**. However, on 50 real top PyPI packages (`1,086` files), raw static rules produced a **76.0% package FPR**, which proves context-aware filtering is needed in v2." |
 | **Security Maturity** | "This provides military-grade, bulletproof container isolation." | "This is an **educational prototype**; in production, Docker should be backed by microVM isolation like AWS Firecracker or gVisor to prevent kernel escapes." |
-| **Static vs Dynamic** | "Static analysis catches all malware without ever running it." | "Static AST analysis has a median latency of **1.15 ms** for fast pre-filtering, while the dynamic sandbox catches runtime evasion and obfuscated strings." |
+| **Static vs Dynamic** | "Static analysis catches all malware without ever running it." | "Static AST analysis runs in **3.95 ms median** for small `<1KB` files (`2595.75 ms` for ~150KB packed files, capped at `3.0s`), while the sandbox catches runtime evasion and canary access." |
 | **Obfuscation** | "We can decode any level of encrypted or packed malware." | "We recursively de-obfuscate payloads up to a depth threshold of 3 (`MAX_DECODE_DEPTH = 3`) to prevent exponential AST decompression bombs." |
 | **Architecture** | "It uses artificial intelligence to predict unknown attacks." | "The scoring model is a **deterministic, explainable weighted-maximum function** mapped to MITRE ATT&CK techniques, with optional rule-based remediation." |
 | **Limitations** | "There are no bugs or limitations in this system." | "As documented in `LIMITATIONS.md`, CPU-bound busy-wait loops hit our 10-second watchdog, and compiled C-extensions bypass Python audit hooks." |
@@ -29,7 +29,7 @@ Examiners and senior security interviewers immediately notice overstated claims.
 - **Model Short Answer:** "A traditional web vulnerability targets bugs in code written by the organization itself (like SQL injection). A supply-chain attack targets the third-party dependencies the application imports. Attackers publish packages on PyPI or npm with typosquatted names, compromised maintainer credentials, or malicious install hooks (`setup.py` / `postinstall`). When a developer or CI pipeline runs `pip install`, arbitrary code executes with full developer privileges before the application even deploys."
 - **Common Wrong Answer:** "It's when a hacker attacks the supply chain of an e-commerce website to steal shipping orders."
 - **Follow-up Trap:** *"If `pip-audit` and `Safety` already exist to scan packages, why do we need SupplyShield?"*  
-  *(Answer: `pip-audit` checks package names against databases of known disclosed CVEs. If an attacker publishes a zero-day malicious package today, it has no CVE entry yet. SupplyShield inspects the raw code and behavior directly.)*
+  *(Answer: `pip-audit` checks package names against databases of known disclosed CVEs. If an attacker publishes a malicious package without a published advisory yet, it has no CVE entry. SupplyShield inspects the raw code and behavior directly.)*
 
 ### Q1.2: Why use an Abstract Syntax Tree (AST) instead of Regular Expressions (Regex) for static analysis?
 - **What they are really testing:** Fundamentals of compilers and syntactic parsing.
@@ -40,7 +40,7 @@ Examiners and senior security interviewers immediately notice overstated claims.
 
 ### Q1.3: What is the purpose of dynamic sandboxing if we already have static AST checks?
 - **What they are really testing:** Understanding defense-in-depth and dynamic analysis trade-offs.
-- **Model Short Answer:** "Static analysis has low latency (median 1.15 ms in our benchmarks), but it cannot observe runtime behavior—such as network socket connections, dynamically generated shell commands, or environment variable reads via indirect reflection. The dynamic sandbox detonates the code in an isolated container to capture actual system calls and canary file access."
+- **Model Short Answer:** "Static analysis has low latency (median `3.95 ms` for `<1KB` files in our benchmarks), but it cannot observe runtime behavior—such as network socket connections, dynamically generated shell commands, or environment variable reads via indirect reflection. The dynamic sandbox detonates the code in an isolated container to capture actual system calls and canary file access."
 - **Common Wrong Answer:** "Dynamic sandboxing is just a backup in case the static parser crashes."
 - **Follow-up Trap:** *"What stops malware from realizing it is inside a sandbox and refusing to execute?"*  
   *(Answer: Malware uses anti-analysis techniques like time delays (`sleep(120)`) or checking environment variables. We counter this with dynamic sleep-skipping and synthetic environment canaries.)*
@@ -61,10 +61,10 @@ Examiners and senior security interviewers immediately notice overstated claims.
 
 ### Q1.6: What is a False Positive vs. a False Negative, and which is worse in a security gate?
 - **What they are really testing:** Risk balance and understanding DevSecOps friction.
-- **Model Short Answer:** "A False Positive is flagging benign code as malicious; a False Negative is missing real malware. In a pre-commit or CI/CD gate, False Negatives introduce catastrophic security breaches, while excessive False Positives cause developer alert fatigue and build blockage. SupplyShield balances this by keeping False Positive Rate at **4.00%** while maintaining **90.91% Recall** on our benchmark."
-- **Common Wrong Answer:** "False positives are never acceptable, any positive alert must always be malware."
-- **Follow-up Trap:** *"Give an example of a benign code pattern that triggers a false positive in SupplyShield."*  
-  *(Answer: `benchmarks/samples/benign/22_env_loader.py` reads environment variables legitimately, scoring a 40/SUSPICIOUS baseline because the heuristic notes environment variable access.)*
+- **Model Short Answer:** "A False Positive is flagging benign code as malicious; a False Negative is missing real malware. In a CI/CD gate, False Negatives allow compromises, while high False Positives cause alert fatigue. While our tuned 72-sample synthetic corpus got `0%` FPR (`[0.00%, 7.13%]` Wilson CI) and `100%` Recall (`[85.13%, 100.00%]` CI), our top-50 real PyPI scan (`benchmarks/REAL_PYPI_RESULTS.md`) revealed a **76.0% package FPR** when scanning tests and setup build hooks."
+- **Common Wrong Answer:** "False positives are never acceptable, and 0% on our small test set means 0% everywhere."
+- **Follow-up Trap:** *"Give a real example of a benign PyPI package that triggers a false positive in SupplyShield."*  
+  *(Answer: `six` triggered `SEC-PKG-TYPOSQUAT` against `pip` (edit distance 2) and `SEC-DYN-001` on Python 2/3 import shims; `multidict/setup.py` triggered `SEC-SYS-002` for running C-extension compiler subprocesses.)*
 
 ### Q1.7: How does WebSocket communication improve your frontend over simple polling?
 - **What they are really testing:** Web architectures and real-time protocol advantages.
@@ -282,21 +282,21 @@ Examiners and senior security interviewers immediately notice overstated claims.
 
 ### Q5.3: How did you prioritize what features to build versus what to leave out?
 - **What they are really testing:** Pragmatism, time management, and milestone planning.
-- **Model Short Answer:** "I used a test-driven, risk-first approach. Phase 1 was strictly the backend detection engines and test suite (83 tests) to prove the core concept worked. Only when the detection logic was mathematically sound and benchmarked did I build the web dashboard, CLI, and presentation materials. I deliberately left out complex dynamic multi-threading analysis to keep the system deterministic."
+- **Model Short Answer:** "I used a test-driven, risk-first approach. Phase 1 focused on the core detection engines and unit tests (now expanded to 113 pytest backend tests + 10 frontend tests) to prove the security primitives worked. Only when the detection logic was solid did I finalize the dashboard UI, CLI, and presentation materials. I deliberately left out complex dynamic multi-threading analysis to keep behavior deterministic."
 - **Common Wrong Answer:** "I built whatever feature seemed fun on that day."
 - **Follow-up Trap:** *"If you had two more weeks, what would be the single highest priority feature to add?"*  
   *(Answer: Upgrading the sandbox container layer to microVMs via Firecracker and implementing symbolic execution for obfuscated string decoders.)*
 
 ### Q5.4: If a viva examiner or senior engineer tells you that AST static analysis is too easy to bypass, how do you respond?
 - **What they are really testing:** Professional composure, receptivity to feedback, and technical justification.
-- **Model Short Answer:** "I completely agree with them. Pure AST analysis has inherent blind spots—such as runtime payloads pulled over the network or complex dynamic reflection. That is why SupplyShield is explicitly designed as a multi-stage pipeline: Stage 1 AST serves as a lightweight 1.15ms pre-filter, but suspicious packages are passed to Stage 2 dynamic sandbox detonation where runtime behavior is observed."
+- **Model Short Answer:** "I completely agree with them. Pure AST analysis has inherent blind spots—such as runtime payloads pulled over the network or complex dynamic reflection. That is why SupplyShield is explicitly designed as a multi-stage pipeline: Stage 1 AST serves as a lightweight `<5 ms` pre-filter on typical files (`2595.75 ms` p50 on ~150KB packed files, capped at `3.0s`), while suspicious packages pass to Stage 2 sandbox detonation."
 - **Common Wrong Answer:** "They are wrong; my AST parser catches everything."
 - **Follow-up Trap:** *"Why not just run the dynamic sandbox on every single package and skip AST entirely?"*  
-  *(Answer: Latency and compute cost. Dynamic detonation has a median latency of 356 ms and requires isolated container instantiation, which would stall high-velocity developer pre-commit workflows.)*
+  *(Answer: Latency and compute cost. Dynamic detonation takes median `337.63 ms` in weak host mode (higher with container startup) and would stall high-velocity developer pre-commit checks.)*
 
 ### Q5.5: How did you ensure you weren't building on false claims or fake metrics?
 - **What they are really testing:** Scientific honesty, integrity, and reproducibility.
-- **Model Short Answer:** "We established strict ground rules early: no invented numbers, no hardcoded scores, and no fake badges. Every metric in our documentation comes from automated scripts committed in the repo: `benchmarks/evaluate.py` executed across 72 real packages, generating `benchmarks/RESULTS.md`. If a metric was not measured, we explicitly marked it as a TODO or documented it as a limitation."
+- **Model Short Answer:** "We established strict ground rules early: no invented numbers, no estimated Docker times, and no fake badges. Every metric comes from committed scripts: `benchmarks/evaluate.py` (72 synthetic samples + 9 DataDog files), `benchmarks/evaluate_real_pypi.py` (50 top real PyPI packages showing 76% FPR), and `eval/run_eval.py` (20 tiny student eval samples). Where Docker wasn't running on Windows, we explicitly wrote `Not measured` instead of guessing."
 - **Common Wrong Answer:** "I found benchmark numbers on Google and used those."
 - **Follow-up Trap:** *"Where can an evaluator verify these numbers for themselves?"*  
   *(Answer: In `benchmarks/RESULTS.md` or by running `python benchmarks/evaluate.py` directly in the repository.)*
@@ -522,9 +522,30 @@ Priority 6: frontend/app.js                 (State management, XSS defense)
 - **What they are really testing:** Adversarial machine learning, side-channel feedback, and black-box evasion.
 - **Model Short Answer:** "An adversary attempting to publish malware might submit iterative variations of an obfuscated script to the scanner's API, using the score returned (e.g. 'Score: 39 vs 40') to pinpoint exact detection thresholds and craft an evasion. We mitigate this by:
   1. Bounding and rate-limiting scanning endpoints.
-  2. Returning high-level verdict categories (`CLEAN`, `SUSPICIOUS`, `CRITICAL_MALICIOUS`) and plain English explanations rather than fine-grained numeric error hints.
+  2. Returning high-level verdict categories (`CLEAN`, `SUSPICIOUS`, `INCONCLUSIVE`, `CRITICAL_MALICIOUS`) and plain English explanations rather than fine-grained numeric error hints.
   3. Requiring API key authentication on history and report query endpoints."
 - **Common Wrong Answer:** "A scoring oracle is an Oracle database that calculates risk scores."
 - **Follow-up Trap (Honest Limitation):** *"Does this protect against white-box attacks?"*  
   *(Answer: No. In open-source systems where adversaries have access to the source code, they can inspect scoring formulas directly. Defense relies on defense-in-depth across AST and sandbox layers rather than obscurity.)*
+
+### Q6.16: How does `eval/run_eval.py` work, and why are its results separate from `benchmarks/REAL_PYPI_RESULTS.md`?
+- **What they are really testing:** Experimental discipline and understanding benchmark bias.
+- **Model Short Answer:** "`eval/run_eval.py` runs `scan_file_local()` on 20 tiny synthetic samples (10 benign + 10 synthetic suspicious patterns in `eval/samples/`), saves `eval/results.csv`, and computes `TP=10, FP=0, FN=0, TN=10` (100% precision/recall) using `compute_metrics()`. We separate this from `benchmarks/REAL_PYPI_RESULTS.md` (50 real PyPI sdists = 76% FPR) and `datadog_real/` (3/5 real packages flagged statically) so we never claim synthetic accuracy applies directly to wild packages."
+- **Common Wrong Answer:** "Because 100% on 20 synthetic samples means our scanner is production-ready."
+- **Follow-up Trap (Honest Limitation):** *"What did the DataDog real-malware subset miss, and why?"*  
+  *(Answer: `datadog_Roblox-com_setup.py` scored 0 (`MISSED`) because its payload was listed inside `install_requires` transitive dependencies rather than inline Python calls in `setup.py`; `datadog_0wneg_setup.py` also scored 0 because a PoC touching `~/0wneg` lacks dangerous shell, socket, or sensitive credential targets.)*
+
+### Q6.17: How does the optional Gemini explanation (`explain_finding`) stay safe and fail-open?
+- **What they are really testing:** Secret hygiene, privacy boundaries, and optional AI fallback engineering.
+- **Model Short Answer:** "In `backend/services/ai_explain.py`, `explain_finding(snippet)` checks `GEMINI_API_KEY` from the environment (returning `None` immediately if unset), slices the input to at most `[:500]` characters so full packages are never leaked externally, passes the key via the `x-goog-api-key` header over `urllib.request` with a 5-second timeout, and returns `None` cleanly inside `try/except`. Reports render an HTML-escaped `AI explanation:` line only when non-None."
+- **Common Wrong Answer:** "We send the entire uploaded file to the LLM and fail the scan if the API call doesn't return."
+- **Follow-up Trap (Honest Limitation):** *"Can the LLM explanation override the risk score or verdict?"*  
+  *(Answer: No. Scoring and verdicts are 100% deterministic in `risk_scorer.py`; AI output is purely advisory text and can occasionally hallucinate or miss subtle context.)*
+
+### Q6.18: Why did running SupplyShield statically on 50 real PyPI packages produce a 76% False Positive Rate?
+- **What they are really testing:** Whether you actually ran your tool on real data and understand root causes.
+- **Model Short Answer:** "Because raw production PyPI packages ship `tests/`, `docs/conf.py`, `setup.py` C-compiler callers (`subprocess.run`), dynamic Python 2/3 import helpers (`six`, `numpy`), and legitimate high-entropy Unicode/lookup tables (`idna`, `charset-normalizer`). Also, `detect_combosquats('six')` matched `'pip'` at Levenshtein distance 2. Measuring this honestly in `REAL_PYPI_RESULTS.md` shows clear next steps: filter `tests/` weight, restrict Levenshtein typosquat checks to names of length >= 5, and use call-context heuristics."
+- **Common Wrong Answer:** "There are zero false positives in real PyPI packages."
+- **Follow-up Trap (Honest Limitation):** *"Why didn't you silently delete those test packages from the benchmark to make the number look good?"*  
+  *(Answer: Cherry-picking or hiding failures destroys credibility in security engineering; documenting exact false positives and misses drives targeted v2 fixes.)*
 

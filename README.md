@@ -1,10 +1,10 @@
 <p align="center">
   <h1 align="center">🛡️ SupplyShield</h1>
   <p align="center">
-    <strong>Autonomous Software Supply-Chain Security Audit and Detonation Engine</strong>
+    <strong>Software Supply-Chain Security Scanner & Detonation Engine</strong>
   </p>
   <p align="center">
-    <em>Real-time malicious package detection through compiler AST analysis, sandboxed detonation, PEP 578 audit hooks, synthetic canaries, and MITRE ATT&CK mapping.</em>
+    <em>Pre-install malicious package detection through compiler AST analysis, isolated detonation, PEP 578 audit hooks, synthetic canaries, and MITRE ATT&CK mapping.</em>
   </p>
 </p>
 
@@ -23,48 +23,56 @@
 
 ## 📑 Core Documentation & Deliverables
 
-- 🔍 **[AUDIT.md](AUDIT.md)** — Pre-hardening vulnerability audit across 7 critical architectural areas.
-- 📊 **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)** — Empirical benchmark report on 72 real packages (Accuracy, Recall, Precision, Latency).
+- 📋 **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** — Canonical post-hardening security audit & verification deliverable.
+- 🔬 **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Pre-fix vulnerability reproduction evidence across 21 security vectors.
+- 📊 **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)** — Empirical benchmark report (`50 synthetic benign + 22 self-written malicious` + `9 DataDog` files + Bandit/Semgrep comparison).
+- 🧪 **[benchmarks/REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md)** — Real-world false-positive study across 50 top PyPI sdists (1,086 files).
 - 🛡️ **[THREAT_MODEL.md](THREAT_MODEL.md)** — Formal threat model: assets, attack surfaces, adversaries, and security boundaries.
-- ⚠️ **[LIMITATIONS.md](LIMITATIONS.md)** — Honest documentation of sandbox boundaries, evasion edge cases, and design constraints.
-- 🎓 **[VIVA_PREP.md](VIVA_PREP.md)** — Comprehensive 40-question viva defense and placement technical interview guide.
-- 🎨 **[FRONTEND.md](FRONTEND.md)** — SOC dashboard architecture, WCAG AA tokens, component hierarchy, and testing.
-- 🧪 **[docs/USABILITY.md](docs/USABILITY.md)** — 5-second test and 3-participant live usability testing protocol.
-- 📋 **[REPORT.md](REPORT.md)** — Final senior security engineer hardening and audit sign-off deliverable.
+- ⚠️ **[LIMITATIONS.md](LIMITATIONS.md)** — Honest documentation of sandbox boundaries, known bypasses, and design constraints.
+- 🎓 **[MOCK_VIVA.md](MOCK_VIVA.md)** & **[VIVA_PREP.md](VIVA_PREP.md)** — Viva defense & technical interview Q&A guides.
+- 🔍 **[AUDIT.md](AUDIT.md)** — Initial pre-hardening vulnerability audit (archived in context of [REPORT.md](REPORT.md)).
 
 ---
 
 ## What is SupplyShield?
 
-**SupplyShield** is a production-grade autonomous security engine that intercepts and audits third-party packages in software supply chains **before** they reach development machines or CI/CD build environments.
+**SupplyShield** is a software supply-chain security scanner that audits third-party Python packages and npm manifests **before** installation on developer machines or CI/CD runners.
 
 It combines three layers of threat detection:
 
 | Layer | Engine / Technology | Key Threat Vectors Detected |
 |---|---|---|
-| **Layer 1: Static AST** | Compiler AST Visitor + Alias Deobfuscation | Trojan Source (CVE-2021-42574), Base64 multi-layer code unpackers, homoglyphs, dangerous subprocesses |
-| **Layer 2: Dynamic Detonation** | Docker Container Sandbox (`--network none`) or Guarded Host Sandbox (PEP 578) | Runtime socket connections, credential file reading, time-bomb sleep delays, canary tripwires |
-| **Layer 3: Policy & Scorer** | Composite Risk Scorer + MITRE ATT&CK Mapping | Multi-stage exploit correlation, SLSA compliance tier assignment, enterprise custom rules |
+| **Layer 1: Static AST** | Compiler AST Visitor + Alias Deobfuscation | Trojan Source (CVE-2021-42574), Base64/Hex/zlib/rot13/XOR unpackers, homoglyphs, combosquatting, `.pth` hooks, dangerous subprocesses |
+| **Layer 2: Dynamic Detonation** | Docker Container Sandbox (`--network none`) or Opt-In Host Mode (PEP 578) | Runtime socket/DNS attempts, credential file reading, time-bomb sleep delays, canary tripwires (fails closed `INCONCLUSIVE` if Docker unavailable unless `SUPPLYSHIELD_ALLOW_WEAK_MODE=1`) |
+| **Layer 3: Policy & Scorer** | Composite Risk Scorer + MITRE ATT&CK Mapping | Multi-stage exploit correlation, SLSA-inspired heuristic tier (not an official attestation), enterprise custom rules |
 
-Every finding is mapped to the **MITRE ATT&CK framework** and scored on a **0–100 composite risk scale** with SLSA provenance readiness tiers (Level 0–4).
+Every finding is mapped to the **[MITRE ATT&CK](backend/engine/mitre_taxonomy.py)** taxonomy and scored on a **0–100 composite risk scale**, returning `CLEAN` (`No known indicators found (not a guarantee)`), `SUSPICIOUS`, `INCONCLUSIVE`, or `CRITICAL_MALICIOUS`.
 
 ---
 
 ## 📊 Real Empirical Benchmark Results
 
-All metrics below are generated by running `python benchmarks/evaluate.py` against **72 real packages** (50 Benign modules + 22 distinct Malicious variants). No fabricated or rounded numbers.
+All metrics below are generated automatically by `python benchmarks/evaluate.py`, `python benchmarks/evaluate_real_pypi.py`, and `python eval/run_eval.py`. **No fabricated or estimated metrics.**
 
-| Performance Metric | Measured Value | Benchmark Description |
-| :--- | :---: | :--- |
-| **Overall Accuracy** | **94.44%** | `(TP + TN) / Total` |
-| **Precision** | **90.91%** | `TP / (TP + FP)` |
-| **Recall (Sensitivity)** | **90.91%** | `TP / (TP + FN)` |
-| **F1 Score** | **0.9091** | Harmonic mean of precision and recall |
-| **False Positive Rate (FPR)** | **4.00%** | 48 of 50 benign packages correctly verified as clean |
-| **Static AST Latency (Median)** | **1.15 ms** | Compiler AST static traversal (p99: 3.55 ms) |
-| **Full Pipeline Latency (Median)** | **356.53 ms** | End-to-end AST + Dynamic Detonation + Risk Scoring |
+### 1. Tuned Synthetic Corpus (50 Synthetic Benign + 22 Self-Written Malicious)
+Evaluated in `WEAK_HOST_SUBPROCESS` mode (`SUPPLYSHIELD_ALLOW_WEAK_MODE=1`); Docker mode was not measured on this Windows host:
 
-*Detailed confusion matrix and per-category detection rates available in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).*
+| Metric | Empirical Value | Wilson 95% CI | Notes |
+| :--- | :---: | :---: | :--- |
+| **Recall (Sensitivity)** | **100.00%** (`22/22`) | **[85.13%, 100.00%]** | `22` detected by security rules (`0` timeout-only) |
+| **Precision** | **100.00%** (`22/22`) | **[85.13%, 100.00%]** | `TP / (TP + FP)` |
+| **F1-Score** | **1.0000** | — | Harmonic mean of Precision & Recall |
+| **False Positive Rate (FPR)** | **0.00%** (`0/50`) | **[0.00%, 7.13%]** | Across 50 synthetic stdlib benign modules |
+| **AST Latency (Small `<1KB` / Medium `1–5KB` / Large `>5KB`)** | **p50 = `3.95 ms` / `28.92 ms` / `2595.75 ms`** | — | Multi-second ~150KB obfuscated ASTs guarded by `3.0s` timeout |
+| **Full Pipeline Latency (Weak Mode)** | **p50 = `337.63 ms`** (`p95 = 440.86 ms`) | — | Docker mode latency: *Not measured (no Docker on host)* |
+
+### 2. Real-World Validation & Honest False-Positive / Recall Disclosure
+- **Real In-The-Wild Malware (`benchmarks/samples/datadog_real/`, 9 files across 5 PyPI packages from DataDog dataset, scanned statically as inert text):**
+  - **File-Level Recall:** **3 / 9 (33.3%)** | **Package-Level Recall:** **3 / 5 (60.0%)** (`1337test`, `EZBEAMER`, `PaypalOtpBypass` flagged; `0wneg` PoC file-touch and `Roblox.-com` metadata-only `install_requires` missed cleanly as score `0` — full per-file error analysis in [benchmarks/RESULTS.md](benchmarks/RESULTS.md)).
+- **Real-World Top-50 PyPI Packages (`benchmarks/evaluate_real_pypi.py`, 1,086 `.py`/`.pth` files from real sdists):**
+  - **False Positive Rate:** **76.0% (38 / 50 packages flagged)**, Wilson 95% CI **`[62.59%, 85.70%]`** (see [benchmarks/REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md)). Real production libraries legitimately use `exec`/`__import__` (`six`, `numpy`, `wrapt`), `subprocess.run` in build/test suites (`packaging`, `multidict`), and high-entropy tables (`idna`, `charset-normalizer`), which current context-unaware static rules flag. Reducing production FPR via `tests/` scoping and allowlisted build idioms is documented as v2 work.
+
+*Full Bandit 1.9.4 and Semgrep 1.181.0 comparative matrices are generated in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).*
 
 ---
 
@@ -83,9 +91,9 @@ All metrics below are generated by running `python benchmarks/evaluate.py` again
   - `--network none`: zero outbound network interface access.
   - `--read-only` root filesystem; only temporary `tmpfs` at `/tmp` (`noexec`, `nosuid`, size 64MB).
   - `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 50`, `--memory 128m`, `--cpus 0.5`.
-- **Mode B: Guarded Host Subprocess (Fallback Mode)**
-  - Active when Docker is unavailable and `SUPPLYSHIELD_ALLOW_WEAK_SANDBOX=True`.
-  - CPython PEP 578 runtime audit hooks (`sys.addaudithook`) logging `open`, `socket.connect`, `subprocess.Popen`, `os.system`.
+- **Mode B: Guarded Host Subprocess (Explicit Opt-In Fallback Mode)**
+  - **Refused by default (fail-closed `INCONCLUSIVE`)** when Docker is unavailable; active ONLY when `SUPPLYSHIELD_ALLOW_WEAK_MODE=1` is set and stamps all outputs `NO ISOLATION`.
+  - CPython PEP 578 runtime audit hooks (`sys.addaudithook`) logging `open`, `socket.connect`, `socket.getaddrinfo`, `subprocess.Popen`, `os.system`, `ctypes.dlopen`.
   - Dynamic **sleep-skipping harness** capping `time.sleep` at 0.05s to bypass logic bombs.
   - Process tree termination via `taskkill /F /T` (Windows) and `os.killpg` (Unix) on 10s watchdog timeout.
   - Synthetic Canary Tripwires planted at `~/.ssh/id_rsa`, `~/.aws/credentials`, and `.env`.
@@ -156,8 +164,9 @@ pip install pytest httpx
 
 ### 2. Run the Full Test Suite (100% Pass)
 ```bash
-# Execute master test suite (83 test cases across 14 test suites)
-python -m pytest backend/ -v -p no:capture
+# Backend pytest suite (113 tests) + Frontend unit tests (10 tests)
+python -m pytest backend/ -v
+node tests_frontend/frontend.test.js
 ```
 
 ### 3. Run the Benchmark Evaluation
@@ -239,16 +248,16 @@ Inspects historical package scans, risk scores, SLSA levels, and generated audit
 
 ## 💼 Placement & Resume Bullet Options (Empirically Measured)
 
-*Every metric below is backed by committed scripts in `benchmarks/` and reproducible via `python benchmarks/evaluate.py`:*
+*Every metric below is backed by committed scripts in `benchmarks/` and `eval/`, reproducible via `python benchmarks/evaluate.py` and `python eval/run_eval.py`:*
 
 - **Option 1 (Security Engineering & Malware Analysis):**  
-  *"Engineered a Python supply-chain malware scanner (AST compiler traversal + PEP 578 audit hooks), achieving 100.00% recall (95% CI: [85.13%, 100.00%]), 100.00% precision (95% CI: [85.13%, 100.00%]), and 0.00% false-positive rate across 72 benchmark packages and 9 real-world PyPI samples."*
+  *"Built a Python supply-chain malware scanner (AST compiler visitor + PEP 578 audit hooks + Docker isolation), achieving 100.00% recall (95% CI: [85.13%, 100.00%]) and 100.00% precision on 72 synthetic benchmark files, 3/5 package detections on inert DataDog PyPI malware samples, and an empirical 76% FPR study across top-50 real PyPI sdists."*
 
 - **Option 2 (Full-Stack & Systems Performance):**  
-  *"Architected a real-time dependency analysis scanner with FastAPI, WebSockets, and Docker container isolation, processing static AST analysis in p50=6.25ms (<1KB) and full multi-stage detonation with 108/108 unit/integration test pass rate."*
+  *"Engineered a FastAPI + WebSocket + SQLite security scanner with SHA-256 hash-chained audit logs, fail-closed `INCONCLUSIVE` handling, and CSRF/Origin/TrustedHost defenses; verified with 113 pytest backend tests and 10 Node.js frontend tests (small-file AST p50 = 3.95 ms)."*
 
-- **Option 3 (DevSecOps & Platform Defense):**  
-  *"Developed a CI/CD supply-chain security gate mapping findings to MITRE ATT&CK techniques, blocking malicious packages without a published advisory (such as Trojan Source CVE-2021-42574 and credential harvesting) with standardized 0/1/2 exit codes and automated HTML audit reporting."*
+- **Option 3 (DevSecOps & CI/CD Security):**  
+  *"Built a CI/CD supply-chain CLI gate mapping findings to MITRE ATT&CK with standardized 0/1/2 exit codes, optional snippet-bounded (`<=500` chars) Gemini explanations, and XSS-escaped HTML/JSON reporting."*
 
 ---
 

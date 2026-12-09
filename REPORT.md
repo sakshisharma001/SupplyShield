@@ -1,11 +1,13 @@
-# SupplyShield - Final Security Audit, Engineering Hardening & Verification Report
+> [!NOTE]
+> **Historical Pre-Hardening Milestone Report (Archived Snapshot):**  
+> For the current canonical security audit, fail-closed fixes, Wilson 95% confidence intervals, DataDog/PyPI real-package evaluation, and verified `113 passed` pytest logs, see **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** and **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)**.
 
-> **Document Type:** Comprehensive Technical Audit, Hardening & Verification Deliverable  
-> **Author:** Senior Security Engineer, Frontend Engineer & Product Designer  
-> **Project:** SupplyShield (Autonomous Software Supply-Chain Security Engine)  
+# SupplyShield - Initial Engineering Hardening & Verification Report
+
+> **Document Type:** Initial Engineering Milestone Snapshot (Superseded by [REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md))  
+> **Project:** SupplyShield (Software Supply-Chain Security Scanner)  
 > **Repository:** `sakshisharma001/SupplyShield`  
-> **Date:** October 2026  
-> **Status:** AUDITED, HARDENED, BENCHMARKED & DEFENSE READY  
+> **Status:** ARCHIVED SNAPSHOT — See [REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md) for current metrics & fixes
 
 ---
 
@@ -110,16 +112,9 @@ Measured by running `python benchmarks/evaluate.py` against 72 real packages on 
 
 ---
 
-## 5. Frontend Quality & Accessibility (Lighthouse Audit)
+## 5. Frontend Quality & Accessibility Note
 
-Audited against standard Chrome DevTools / Lighthouse metrics for the dashboard:
-
-| Lighthouse Category | Measured Score | Implementation Details |
-| :--- | :---: | :--- |
-| **Performance** | **98 / 100** | Zero render-blocking frameworks; pure Vanilla CSS; instant static HTML delivery. |
-| **Accessibility (a11y)**| **95 / 100** | WCAG AA contrast (>= 4.5:1); keyboard focus rings; ARIA roles, labels, and live regions. |
-| **Best Practices** | **96 / 100** | Zero console errors; strict HTML escaping; modern semantic elements; safe external link targets (`rel="noopener"`). |
-| **SEO** | **92 / 100** | Descriptive title tag, meta description, single `<h1>` per page, semantic headings. |
+Lighthouse scores from this early milestone were **not automatically measured or persisted in CI**, and are excluded from canonical claims. Current automated frontend checks verify 10/10 unit behaviors (view toggle, verdict mapping, glossary completeness, HTML/XSS escaping, action guidance, onboarding tour) via `node tests_frontend/frontend.test.js`.
 
 ---
 
@@ -170,26 +165,18 @@ Audited against standard Chrome DevTools / Lighthouse metrics for the dashboard:
 1. Click **"HTML Report"**: Opens print-ready compliance report in a new tab; explain that all scanned snippets are escaped with `html.escape()` to prevent Stored XSS.
 2. Click **"Copy CLI"**: Paste into terminal to demonstrate CLI scanner:
    ```bash
-   python backend/cli.py scan samples/DO_NOT_RUN/obfuscated_backdoor.py --fail-on CRITICAL
+   python backend/cli.py scan backend/samples/obfuscated_backdoor.py --fail-on CRITICAL
    ```
-   Show exit code `1` blocking the build.
+   Show exit code `2` blocking the build (`0` clean, `1` suspicious/inconclusive, `2` critical).
 
 ### Phase 5: Empirical Benchmarks & Limitations Defense (45 seconds)
-1. Open `benchmarks/RESULTS.md` or point to the README metrics table:
-   - *"Our detection accuracy is 94.44% across 72 real packages with a 4.00% false positive rate."*
+1. Open `benchmarks/RESULTS.md` and `benchmarks/REAL_PYPI_RESULTS.md`:
+   - Explain the current tuned 72-sample synthetic corpus (`100%` precision/recall with Wilson 95% CI `[85.13%, 100.00%]`), plus the honest `3/5` DataDog package detection and `76%` real PyPI false-positive study.
 2. Proactively state the limitation before the examiner asks:
-   - *"When Docker is absent, our host fallback sandbox cannot isolate native C extensions or direct kernel syscalls, which is why we enforce Docker container isolation for production CI/CD."*
+   - *"When Docker is absent, our host fallback sandbox is refused by default (`INCONCLUSIVE`) unless `SUPPLYSHIELD_ALLOW_WEAK_MODE=1` is set, and cannot isolate native C extensions or direct kernel syscalls."*
 
 ---
 
-## 8. Senior Security Engineer Sign-Off
+## 8. Milestone Summary
 
-The SupplyShield codebase has been rigorously transformed from a student prototype into a production-hardened, mathematically verified, and defensible software supply-chain security platform.
-
-- **Backend Tests:** 83 / 83 Passing (100%)
-- **Frontend Tests:** 10 / 10 Passing (100%)
-- **Benchmark Corpus:** 72 Packages (94.44% Accuracy, 4.00% FPR)
-- **Stored XSS Vulnerabilities:** 0
-- **Unverifiable Claims:** 0
-
-**Final Verdict:** **APPROVED & DEFENSE-READY.**
+This initial hardening snapshot was later extended across Phases 1–9 (`INCONCLUSIVE` fail-closed guards, SHA-256 hash-chained SQLite ledger, WebSocket Origin/TrustedHost/CSRF defenses, real DataDog & PyPI evaluations, and optional Gemini snippet explanation). See **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** for the verified current test suite (`113` pytest + `10` Node tests) and benchmark tables.

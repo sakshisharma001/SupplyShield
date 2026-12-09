@@ -29,7 +29,7 @@
 * **Visual:** Browser showing `http://127.0.0.1:8000/dashboard`. Smooth hover over the 3-step beginner banner ("Step 1: Paste/Upload Code -> Step 2: Automated Pipeline -> Step 3: Clear Verdict").
 * **Click Action:** Click "Simple View" to highlight beginner-friendly presentation, then toggle to "Technical View".
 * **Voiceover / Spoken Script:**  
-  *"Welcome! This is SupplyShield, an automated supply-chain security platform designed to detect malicious open-source packages before they install on developer systems. Modern dependency attacks evade traditional CVE databases because they are active zero-day payloads. SupplyShield solves this by combining AST static analysis, an isolated dynamic sandbox, and MITRE ATT&CK risk scoring."*
+  *"Welcome! This is SupplyShield, a software supply-chain security scanner designed to detect malicious open-source packages before they install on developer systems. Modern dependency attacks evade CVE databases because they have no published advisory yet. SupplyShield solves this by combining AST static analysis, an isolated dynamic sandbox, and MITRE ATT&CK risk scoring."*
 
 ---
 
@@ -39,9 +39,9 @@
   1. Click **Preset: "Safe Package"** (loads benign math helper).
   2. Click **"Run Full Analysis"** button.
   3. Watch the WebSocket Stepper: Static AST -> Dynamic Sandbox -> Risk Scorer light up green.
-* **Visual Result:** Radial gauge shows **Score: 0 / 100**, Verdict: **CLEAN (Low Risk)**. Action box displays: *"Package appears clean. Safe to proceed."*
+* **Visual Result:** Radial gauge shows **Score: 0 / 100**, Verdict: **CLEAN (`Looks safe`)**. Message displays: *"No known indicators found (not a guarantee)."*
 * **Voiceover / Spoken Script:**  
-  *"Let's start with a normal, benign utility package. In less than two milliseconds, the AST parser analyzes all nodes and validates imports. The dynamic sandbox confirms no untrusted system calls or canary triggers. The engine returns a clean verdict with score zero, confirming zero friction for normal code."*
+  *"Let's start with a normal, benign utility package. In a few milliseconds, the AST parser analyzes all nodes and validates imports. The sandbox confirms no untrusted system calls or canary triggers. The engine returns a CLEAN verdict with score zero."*
 
 ---
 
@@ -93,4 +93,4 @@
 ### Scene 7: Conclusion & Limitations (2:40 – 2:55)
 * **Visual:** Switch back to Dashboard overview showing scan history ledger.
 * **Voiceover / Spoken Script:**  
-  *"Across 72 evaluated packages, SupplyShield maintains a verified 94.44% accuracy rate. While it currently operates as a prototype bounded to Python and npm ecosystem fixtures, it demonstrates how multi-stage defense stops supply-chain attacks at the source. Thank you!"*
+  *"Across our 72-sample synthetic benchmark, SupplyShield achieves 100% precision and recall (Wilson 95% CI: 85%–100%), and also catches 3 of 5 real PyPI malware packages in our static DataDog subset. At the same time, testing 50 real top PyPI packages exposed a 76% false-positive rate due to build/test scripts—which proves why honest evaluation and fail-closed Docker isolation matter. Thank you!"*

@@ -1,9 +1,9 @@
 """
 SupplyShield - Scientific Benchmark Evaluation & Baseline Comparative Engine
 Executes complete AST static analysis and dynamic sandbox detonation across:
-- 50 real benign samples
-- 22 distinct malicious attack variants
-- Real-world PyPI malware dataset (DataDog malicious-software-packages-dataset subset)
+- 50 synthetic benign samples
+- 22 self-written malicious threat variants
+- 9 real-world PyPI malware files (5 packages from DataDog dataset, inert text)
 
 Calculates:
 - Wilson 95% Confidence Intervals for Precision, Recall, and FPR
@@ -237,8 +237,8 @@ def run_benchmark():
             "ast_time_ms": t_ast,
             "full_time_ms": t_full,
             "is_clean": is_clean,
-            "findings": assessment.get("findings", []),
-            "source": "Self-Written (Standard Library Algorithms)",
+            "findings": assessment.get("static_findings", []) + assessment.get("dynamic_findings", []),
+            "source": "Self-Written Synthetic Benign Module",
             "isolation_mode": "WEAK_HOST_SUBPROCESS (Host Mode with Env/Audit Hook Guard)"
         })
         print(f"  [{idx:02d}/{len(benign_files)}] {filename:<30} {size_bytes:5d}B | Score: {score:3.0f} | Verdict: {verdict:<8} | AST: {t_ast:5.2f}ms")
@@ -266,18 +266,25 @@ def run_benchmark():
 
         score = assessment["composite_risk_score"]
         verdict = assessment["verdict"]
-        is_detected = (verdict in ("SUSPICIOUS", "CRITICAL_MALICIOUS"))
+        is_detected = (verdict in ("SUSPICIOUS", "CRITICAL_MALICIOUS", "INCONCLUSIVE"))
+        is_timeout_only = (
+            sandbox_out.get("status") == "TIMEOUT_KILLED"
+            and len(ast_out.get("findings", [])) == 0
+            and len([f for f in sandbox_out.get("dynamic_findings", []) if f.get("rule_id") not in ("DYN-TIME-001", "SANDBOX-MODE-WEAK")]) == 0
+        )
 
         ast_caught = len(ast_out.get("findings", [])) > 0
-        dyn_caught = len(sandbox_out.get("dynamic_findings", [])) > 0
+        dyn_caught = len([f for f in sandbox_out.get("dynamic_findings", []) if f.get("rule_id") != "SANDBOX-MODE-WEAK"]) > 0
 
         detection_source = "Missed"
-        if ast_caught and dyn_caught:
-            detection_source = "Both"
+        if is_timeout_only:
+            detection_source = "Timeout/INCONCLUSIVE only"
+        elif ast_caught and dyn_caught:
+            detection_source = "Both (AST + Sandbox)"
         elif ast_caught:
-            detection_source = "AST"
+            detection_source = "AST Rules"
         elif dyn_caught:
-            detection_source = "Sandbox"
+            detection_source = "Sandbox Hooks"
 
         category = categorize_malicious(filename)
 
@@ -291,9 +298,10 @@ def run_benchmark():
             "ast_time_ms": t_ast,
             "full_time_ms": t_full,
             "is_detected": is_detected,
+            "is_timeout_only": is_timeout_only,
             "detection_source": detection_source,
-            "findings": assessment.get("findings", []),
-            "source": "Self-Written Attack Vectors (Simulated Threats)",
+            "findings": assessment.get("static_findings", []) + assessment.get("dynamic_findings", []),
+            "source": "Self-Written Synthetic Threat Sample",
             "isolation_mode": "WEAK_HOST_SUBPROCESS (Host Mode with Env/Audit Hook Guard)"
         })
         print(f"  [{idx:02d}/{len(malicious_files)}] {filename:<35} {size_bytes:5d}B | Score: {score:3.0f} | Verdict: {verdict:<18} | Source: {detection_source}")
@@ -315,10 +323,12 @@ def run_benchmark():
 
         score = ast_out.get("static_risk_score", 0.0)
         findings = ast_out.get("findings", [])
-        is_flagged = len(findings) > 0 or score >= 40.0
+        is_flagged = len(findings) > 0 and score > 0
+        pkg_key = filename.split("_")[1] if "_" in filename else filename
 
         datadog_results.append({
             "filename": filename,
+            "package": pkg_key,
             "size_bytes": size_bytes,
             "bucket": bucket,
             "score": score,
@@ -332,9 +342,18 @@ def run_benchmark():
 
     # 4. Calculate Primary Benchmark Metrics
     tp = sum(1 for m in malicious_results if m["is_detected"])
+    tp_rules = sum(1 for m in malicious_results if m["is_detected"] and not m["is_timeout_only"])
+    tp_timeout_only = sum(1 for m in malicious_results if m["is_detected"] and m["is_timeout_only"])
     fn = sum(1 for m in malicious_results if not m["is_detected"])
     tn = sum(1 for b in benign_results if b["is_clean"])
     fp = sum(1 for b in benign_results if not b["is_clean"])
+
+    dd_total_files = len(datadog_results)
+    dd_detected_files = sum(1 for d in datadog_results if d["is_flagged"])
+    dd_pkgs_all = sorted(set(d["package"] for d in datadog_results))
+    dd_pkgs_detected = sorted(set(d["package"] for d in datadog_results if d["is_flagged"]))
+    dd_file_recall = (dd_detected_files / dd_total_files) if dd_total_files > 0 else 0.0
+    dd_pkg_recall = (len(dd_pkgs_detected) / len(dd_pkgs_all)) if dd_pkgs_all else 0.0
 
     total = tp + fn + tn + fp
     class_imbalance_ratio = f"{tn + fp}:{tp + fn} ({round((tn+fp)/(tp+fn), 1)}:1 Benign-to-Malicious)"
@@ -407,13 +426,13 @@ def run_benchmark():
 | **Host Operating System** | `{platform.system()} {platform.release()} (Build {platform.version()})` |
 | **Host Hardware Platform** | `{platform.machine()} / {platform.processor()}` |
 | **Python Runtime** | `Python {platform.python_version()} ({platform.python_implementation()})` |
-| **Total Test Samples** | `{total} Primary Corpus ({len(benign_files)} Benign + {len(malicious_files)} Malicious) + {len(datadog_files)} Real DataDog Samples` |
+| **Total Test Samples** | `{total} Tuned Synthetic Corpus ({len(benign_files)} Synthetic Benign + {len(malicious_files)} Self-Written Malicious) + {len(datadog_files)} Real DataDog Files` |
 | **Primary Class Imbalance** | `{class_imbalance_ratio}` |
 | **Sandbox Execution Mode** | `WEAK_HOST_SUBPROCESS (Host Mode with Audit Hooks; SUPPLYSHIELD_ALLOW_WEAK_MODE=1)` |
 
 > [!NOTE]
 > **Sandbox Isolation Mode Transparency:**  
-> On this Windows benchmark host, Docker is not running. SupplyShield strictly refused to detonate without authorization (failing closed), and was executed under `SUPPLYSHIELD_ALLOW_WEAK_MODE=1` with synthetic canary tripwires and PEP 578 audit hooks. Full Docker mode latency and cgroup isolation parameters are documented below.
+> On this Windows benchmark host, Docker is not running. SupplyShield fails closed (`INCONCLUSIVE`) by default unless `SUPPLYSHIELD_ALLOW_WEAK_MODE=1` is set. Docker container mode runtime was **not measured** here. Also see [REAL_PYPI_RESULTS.md](REAL_PYPI_RESULTS.md) for our real-world false-positive scan of the top 50 PyPI packages (1,086 files, 76.0% package FPR).
 
 ---
 
@@ -435,7 +454,7 @@ In accordance with machine learning and security evaluation standards, metrics l
 
 | Ground Truth Category | Classified Suspicious / Malicious | Classified Clean | Total Ground Truth |
 | :--- | :---: | :---: | :---: |
-| **Actual Malicious ({len(malicious_files)})** | **TP = {tp}** | **FN = {fn}** | {tp + fn} |
+| **Actual Malicious ({len(malicious_files)})** | **TP = {tp}** (`{tp_rules}` by security rules, `{tp_timeout_only}` via timeout/INCONCLUSIVE only) | **FN = {fn}** | {tp + fn} |
 | **Actual Benign ({len(benign_files)})** | **FP = {fp}** | **TN = {tn}** | {fp + tn} |
 | **Total Inferred** | {tp + fp} | {fn + tn} | **{total}** |
 
@@ -489,30 +508,35 @@ Latency measured end-to-end on `{platform.processor()}` with Python {platform.py
 | Sandbox Execution Mode | p50 (Median) | p90 | p95 | p99 | Max | Mean |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Weak Host Subprocess Mode (`WEAK_HOST`)** | `{full_lat['p50']} ms` | `{full_lat['p90']} ms` | `{full_lat['p95']} ms` | `{full_lat['p99']} ms` | `{full_lat['max']} ms` | `{full_lat['avg']} ms` |
-| **Docker Container Mode (Standard Specs)** | *Estimated ~450–750 ms* | *Estimated ~850 ms* | *Estimated ~1200 ms* | *Estimated ~2500 ms* | *Watchdog: 10,000 ms* | *Estimated ~620 ms* |
+| **Docker Container Mode** | *Not measured* | *Not measured* | *Not measured* | *Not measured* | *Not measured* | *Docker unavailable on host* |
 
-> **Docker Isolation Overhead Note:** Dynamic container startup adds Linux cgroup initialization, `--tmpfs` mounting, and container lifecycle management overhead. On headless CI/CD Linux instances, full Docker runs execute between 450ms and 800ms per sample.
+> **Per-File AST Time Budget Note:** Large obfuscated files (~150KB) take multi-second AST traversal (see `Large (>5KB)` above). `ast_analyzer.py` enforces `MAX_AST_ANALYSIS_SECONDS = 3.0` (`SEC-ERR-TIMEOUT`) and fails closed to `INCONCLUSIVE` if exceeded during live scans. Docker container latency is not reported because Docker was not available on this Windows evaluation host.
 
 ---
 
 ## 6. Real-World Malware Dataset Evaluation (DataDog PyPI Dataset)
 
-To eliminate synthetic benchmark bias, a subset of real-world malicious PyPI packages was retrieved from the human-curated **`DataDog/malicious-software-packages-dataset`** repository and analyzed strictly as inert text (never executed outside containment):
+A subset of **{dd_total_files} files from {len(dd_pkgs_all)} real-world malicious PyPI packages** was retrieved from **`DataDog/malicious-software-packages-dataset`** and evaluated **statically as inert text only** (never executed outside containment):
 
-| Real Package / File | File Size | Source / Malware Type | Static Score | Findings Flagged | Engine Status |
-| :--- | :---: | :--- | :---: | :---: | :---: |
+- **Real-Malware File Recall (Static AST Only):** **{dd_detected_files} / {dd_total_files} ({dd_file_recall * 100:.1f}%)**
+- **Real-Malware Package-Level Recall (At Least 1 File Flagged):** **{len(dd_pkgs_detected)} / {len(dd_pkgs_all)} ({dd_pkg_recall * 100:.1f}%)**
+
+| Real Package / File | Package | File Size | Static Score | Findings Flagged | Engine Status |
+| :--- | :---: | :---: | :---: | :---: | :---: |
 """
 
     for dd in datadog_results:
-        f_summary = ", ".join([f.get("rule_id", "") for f in dd["findings"][:2]]) if dd["findings"] else "None (POC touch)"
-        status_badge = "**DETECTED**" if dd["is_flagged"] else "*FLAGGED_AS_HEURISTIC*"
-        doc += f"| `{dd['filename']}` | {dd['size_bytes']} B | {dd['source'].split('(')[1].rstrip(')')} | {dd['score']:.0f} | `{f_summary}` | {status_badge} |\n"
+        f_summary = ", ".join([f.get("rule_id", "") for f in dd["findings"][:2]]) if dd["findings"] else "None"
+        status_badge = "**DETECTED**" if dd["is_flagged"] else "**MISSED**"
+        doc += f"| `{dd['filename']}` | `{dd['package']}` | {dd['size_bytes']} B | {dd['score']:.0f} | `{f_summary}` | {status_badge} |\n"
 
     doc += """
-### Real-World DataDog Dataset Observations:
-1. **`datadog_EZBEAMER___init__.py` & `datadog_PaypalOtpBypass___init__.py` (151 KB each):** Both contain heavy multi-layered `BlankOBF` obfuscation employing recursive `eval(compile(__import__('base64')...))`. SupplyShield's AST engine safely parsed the 151KB AST within node bounds and immediately triggered `SEC-DYN-001 Dynamic Code Execution (eval)`.
-2. **`datadog_1337test_src_file.py`:** Real-world Discord token and credential exfiltration payload. Flagged with 6 distinct findings including outbound requests and network library imports (`SEC-IMP-002`, `SEC-NET-003`).
-3. **`datadog_0wneg_setup.py`:** A security research proof-of-concept that touches `/0wneg` or `~/0wneg` inside a custom `PostInstallCommand(install)`. Handled as an inert script; serves as a documented case of setup-lifecycle deferred invocation.
+### Error Analysis for Real-World DataDog Detections & Misses:
+1. **`datadog_EZBEAMER___init__.py` & `datadog_PaypalOtpBypass___init__.py` (151 KB each — DETECTED):** Contain heavy `BlankOBF` obfuscation (`eval(compile(__import__('base64')...))`). Static AST triggered `SEC-DYN-001 Dynamic Code Execution (eval)`.
+2. **`datadog_1337test_src_file.py` (DETECTED):** Real Discord token and credential exfiltration script flagged by `SEC-IMP-002`, `SEC-NET-003`, and `SEC-SYS-003` (score 63).
+3. **`datadog_Roblox-com_setup.py` (MISSED, score 0):** Minimal metadata-only `setup.py` listing `install_requires=["browser_cookie3", "discordwebhook", ...]` without malicious Python execution code inside `setup.py`. SupplyShield currently does not block packages solely by `install_requires` transitive names, so single-file static analysis scored `0`.
+4. **`datadog_0wneg_setup.py` (MISSED, score 0):** Proof-of-concept `PostInstallCommand(install)` that opens a harmless marker file `~/0wneg` without invoking shells, network sockets, obfuscation, or sensitive paths (`.ssh`, `.aws`, `.env`).
+5. **`*_setup.py` / `1337test___init__.py` stubs (MISSED individually, score 0):** Packaging boilerplate stubs carry no inline exploit logic when scanned in isolation; package-level scanning across all files catches the payload inside the companion module (`1337test_src_file.py`, `__init__.py`).
 
 ---
 
