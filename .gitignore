@@ -78,6 +78,7 @@ supplyshield_audit.db
 PLACEMENT_STUDY_NOTES.md
 SUPPLYSHIELD_TECHNICAL_DEEP_DIVE.md
 FINAL_PPT_TEXT_SCRIPT.md
+docs/PROJECT_CONTEXT_FOR_CLAUDE.md
 
 # Benchmark download cache
 benchmarks/cache_pypi_sdists/
