@@ -314,27 +314,27 @@ download_and_run()`
 const TOUR_STEPS = [
     {
         title: "Welcome to SupplyShield",
-        body: "SupplyShield protects your development environment and CI/CD pipelines from malicious Python packages before you run <code>pip install</code>.",
+        body: "SupplyShield checks Python packages for hidden viruses, stolen-password traps, and backdoors before you install them.",
         badge: "Step 1 of 5"
     },
     {
-        title: "1. Provide Target Source Code",
-        body: "Paste Python code directly into the editor or upload a <code>.py</code> package file. Use the <strong>'Try a safe package'</strong> or <strong>'Try a malicious package'</strong> buttons for instant demonstration.",
+        title: "1. Pick an Example or Paste Code",
+        body: "Paste Python code, upload a <code>.py</code> file, or click <strong>'Check a Safe Example'</strong> or <strong>'Test a Virus Example'</strong> to see how it works in one click.",
         badge: "Step 2 of 5"
     },
     {
-        title: "2. Autonomous 3-Stage Pipeline",
-        body: "Every scan flows through: <strong>1) Compiler AST static checks</strong>, <strong>2) Ephemeral Docker sandbox detonation</strong> with canary traps, and <strong>3) Composite risk scoring</strong>.",
+        title: "2. Three-Step Safety Check",
+        body: "Every check runs: <strong>1) Code inspection</strong>, <strong>2) Safe test run in an isolated sandbox</strong> with decoy secrets, and <strong>3) Clear risk score</strong>.",
         badge: "Step 3 of 5"
     },
     {
-        title: "3. Understand Verdicts in 30 Seconds",
-        body: "No security degree required: verdicts are stated in plain English (<em>'Looks safe'</em> vs <em>'Dangerous: do not install'</em>) with concrete step-by-step guidance on what to do next.",
+        title: "3. Plain-English Results",
+        body: "No technical background needed: you get a clear verdict (<em>'Looks safe'</em> or <em>'Dangerous: do not install'</em>) plus exact next steps.",
         badge: "Step 4 of 5"
     },
     {
-        title: "4. Simple vs. Technical View",
-        body: "Use the <strong>Simple / Technical</strong> toggle in the top bar to switch between executive summaries and deep SOC telemetry with MITRE ATT&CK techniques.",
+        title: "4. Simple vs. Technical Mode",
+        body: "Start in <strong>Simple Mode</strong> for plain answers, or switch to <strong>Technical Mode</strong> in the top bar for detailed rules and MITRE tags.",
         badge: "Step 5 of 5"
     }
 ];
@@ -347,7 +347,6 @@ document.addEventListener("DOMContentLoaded", () => {
     initWebSocket();
     checkBackendHealth();
     loadPresetSample("safe");
-    checkFirstRunTour();
 });
 
 // ── View Mode Switching (Simple vs Technical) ────────────────────────────────
@@ -391,7 +390,7 @@ function setViewMode(mode) {
 
 // ── Theme Switching System ───────────────────────────────────────────────────
 function initTheme() {
-    const savedTheme = localStorage.getItem("supplyshield_theme") || "dark";
+    const savedTheme = localStorage.getItem("supplyshield_theme") || "light";
     setTheme(savedTheme);
 }
 
@@ -857,9 +856,9 @@ async function executeScan(type) {
         if (scanBtn) {
             scanBtn.disabled = false;
             if (type === "code") {
-                scanBtn.innerHTML = `<i class="fa-solid fa-shield-virus" aria-hidden="true"></i> Scan code`;
+                scanBtn.innerHTML = `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Safety Now`;
             } else {
-                scanBtn.innerHTML = `<i class="fa-solid fa-shield-virus" aria-hidden="true"></i> Scan file`;
+                scanBtn.innerHTML = `<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Uploaded File`;
             }
         }
     }
@@ -871,7 +870,7 @@ function updateThreatDashboard(report) {
 
     const riskScore = Math.round(report.composite_risk_score !== undefined ? report.composite_risk_score : (report.risk_score || 0));
     const verdict = report.verdict || "CLEAN";
-    const slsaTier = report.slsa_security_level || report.slsa_tier || "SLSA Level 4";
+    const slsaTier = report.slsa_security_level || report.slsa_tier || "SLSA-inspired heuristic";
     const findings = [
         ...(report.static_findings || []),
         ...(report.dynamic_findings || []),
@@ -988,6 +987,9 @@ function updateThreatDashboard(report) {
 // ── Plain-Language Summary Generator ─────────────────────────────────────────
 function generateHumanSummarySentence(verdict, findings) {
     if (!findings || findings.length === 0) {
+        if (verdict === "INCONCLUSIVE") {
+            return "Check could not complete safely (fail-closed). Do not install until reviewed.";
+        }
         return "Looks safe. We found nothing suspicious in the code structure or runtime behavior.";
     }
 
@@ -1016,6 +1018,9 @@ function generateHumanSummarySentence(verdict, findings) {
     if (verdict === "CRITICAL_MALICIOUS") {
         return "Do not install this. It attempts dangerous system actions that threaten your environment.";
     }
+    if (verdict === "INCONCLUSIVE") {
+        return "Check could not complete safely (fail-closed). Review findings below before installing.";
+    }
     if (verdict === "SUSPICIOUS") {
         return "Needs a human review. This package uses sensitive operations that may or may not be intentional.";
     }
@@ -1036,6 +1041,12 @@ function renderActionGuidance(verdict, findings) {
             "This dependency passed AST structural checks and sandbox detonation with no threats detected.",
             "You can safely install this package in your development environment.",
             "Best practice: Verify the author and download count on the official PyPI registry."
+        ];
+    } else if (verdict === "INCONCLUSIVE") {
+        steps = [
+            "Do not install automatically — the safety check could not complete cleanly.",
+            "Check the warning details below (for example, missing Docker sandbox or a timeout).",
+            "Re-run inside Docker isolation or ask a developer to inspect the file before using it."
         ];
     } else if (verdict === "SUSPICIOUS") {
         steps = [
@@ -1073,15 +1084,15 @@ function renderFindingsViews(findings) {
         if (simpleCards) {
             simpleCards.innerHTML = `
                 <div class="empty-state">
-                    <i class="fa-solid fa-shield-check" style="color: var(--color-clean); font-size: 2rem;"></i>
-                    <p style="margin-top: 8px;"><strong>Zero threats detected.</strong> Source code passed AST static inspection and sandbox detonation.</p>
+                    <i class="fa-solid fa-circle-check" style="color: var(--color-clean); font-size: 2rem;"></i>
+                    <p style="margin-top: 8px;"><strong>No known indicators found.</strong> Nothing suspicious was spotted in code checks or sandbox detonation (not a guarantee).</p>
                 </div>
             `;
         }
         if (techTbody) {
             techTbody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-4);">No technical findings recorded. Package verified clean.</td>
+                    <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-4);">No findings recorded. No known indicators found in static AST or sandbox checks.</td>
                 </tr>
             `;
         }
@@ -1106,6 +1117,9 @@ function renderFindingsViews(findings) {
             else if (severity === "HIGH") badgeClass = "badge-high";
             else if (severity === "LOW") badgeClass = "badge-low";
 
+            const aiNoteHtml = f.ai_explanation
+                ? `<div class="finding-ai-note"><strong>AI explanation:</strong> ${escapeHtml(f.ai_explanation)}</div>`
+                : "";
             card.innerHTML = `
                 <div class="finding-header">
                     <span class="finding-plain-title"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(explanation.title)}</span>
@@ -1113,6 +1127,7 @@ function renderFindingsViews(findings) {
                 </div>
                 <div class="finding-reason-text"><strong>Why this is risky:</strong> ${escapeHtml(explanation.risk)}</div>
                 <div class="finding-saw-text"><strong>What we saw:</strong> ${escapeHtml(explanation.whatSaw)}</div>
+                ${aiNoteHtml}
                 <div class="finding-meta-row">
                     <span class="rule-id-secondary">Rule: ${escapeHtml(ruleId)}</span>
                     ${f.line ? `<span>Line ${escapeHtml(f.line)}</span>` : ""}
@@ -1154,6 +1169,7 @@ function renderFindingsViews(findings) {
                 <td><code>${escapeHtml(ruleId)}</code></td>
                 <td>
                     <div>${escapeHtml(desc)}</div>
+                    ${f.ai_explanation ? `<div class="finding-ai-note"><strong>AI explanation:</strong> ${escapeHtml(f.ai_explanation)}</div>` : ""}
                     ${f.snippet ? `<pre class="code-snippet-pre">${escapeHtml(f.snippet)}</pre>` : ""}
                 </td>
                 <td>${escapeHtml(line)}</td>

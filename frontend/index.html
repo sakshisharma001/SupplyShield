@@ -17,7 +17,7 @@
   <!-- Custom Stylesheet -->
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="dark-theme">
+<body class="light-theme">
 
   <div class="app-container">
 
@@ -29,7 +29,7 @@
         </div>
         <div class="brand-titles">
           <span class="brand-name">Supply<span>Shield</span></span>
-          <span class="brand-tagline">Autonomous Dependency Detonation &amp; AST Engine</span>
+          <span class="brand-tagline">Simple Package Safety Checker</span>
         </div>
       </div>
 
@@ -91,50 +91,55 @@
            ==================================================================== -->
       <div id="view-scan" class="page-view">
 
-        <!-- Beginner-Friendly Hero Section (Shown on clean/empty scan) -->
+        <!-- Beginner-Friendly Hero Section (Zero-Jargon Welcome) -->
         <section class="beginner-hero" id="beginner-hero-strip" aria-label="How SupplyShield Works">
-          <h1 class="hero-main-title">Check if a Python package is safe before you install it.</h1>
-          <p class="hero-subtitle">SupplyShield reads the code, runs it in an isolated room, and tells you if it tries anything dangerous.</p>
+          <div class="hero-eyebrow"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Safe Install Assistant &bull; No Coding Skills Needed</div>
+          <h1 class="hero-main-title">Check if Python code is safe before running it.</h1>
+          <p class="hero-subtitle">New to coding? Simply pick an example below (or drop a <code>.py</code> file) and click <strong>Check Safety Now</strong>. SupplyShield explains any danger in plain English.</p>
 
           <!-- 3-Step How It Works Strip -->
           <div class="how-it-works-strip">
             <div class="step-card">
               <div class="step-number" aria-hidden="true">1</div>
               <div class="step-content">
-                <h4>Paste or upload</h4>
-                <p>Provide Python dependency code or upload a .py package file.</p>
+                <h4>Pick a sample or upload</h4>
+                <p>Tap one of the quick buttons below, paste code, or upload a <code>.py</code> file.</p>
               </div>
             </div>
             <div class="step-card">
               <div class="step-number" aria-hidden="true">2</div>
               <div class="step-content">
-                <h4>We analyze it</h4>
-                <p>Static AST compiler checks + isolated dynamic sandbox detonation.</p>
+                <h4>Check inside safe room</h4>
+                <p>We read the code and test it in an isolated sandbox with fake decoy secrets.</p>
               </div>
             </div>
             <div class="step-card">
               <div class="step-number" aria-hidden="true">3</div>
               <div class="step-content">
-                <h4>Get a verdict &amp; next steps</h4>
-                <p>Plain English recommendation: indicators found or review required (not a guarantee).</p>
+                <h4>Get a clear traffic-light answer</h4>
+                <p>Green = Safe, Yellow = Review first, Red = Do not install.</p>
               </div>
             </div>
           </div>
 
           <div class="why-matters-text">
-            <i class="fa-solid fa-shield" aria-hidden="true"></i> <strong>Why this matters:</strong> Attackers hide backdoors and secret stealers inside innocent-looking libraries. Checking first stops them.
+            <i class="fa-solid fa-lightbulb" style="color: var(--color-accent);" aria-hidden="true"></i>
+            <span><strong>Quick tip for beginners:</strong> Try tapping <em>Check a Safe Example</em> or <em>Test a Virus Example</em>, then press the blue <strong>Check Safety Now</strong> button!</span>
           </div>
 
           <!-- Quick Try Preset CTAs -->
           <div class="hero-cta-group">
             <button type="button" class="btn-sample-safe" onclick="loadPresetSample('safe')">
-              <i class="fa-solid fa-check" aria-hidden="true"></i> Try a safe package
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Check a Safe Example
             </button>
             <button type="button" class="btn-sample-danger" onclick="loadPresetSample('stealer')">
-              <i class="fa-solid fa-bug" aria-hidden="true"></i> Try a malicious package
+              <i class="fa-solid fa-bug" aria-hidden="true"></i> Test a Virus Example
+            </button>
+            <button type="button" class="btn-sample-warn" onclick="loadPresetSample('backdoor')">
+              <i class="fa-solid fa-user-secret" aria-hidden="true"></i> Test Hidden Backdoor
             </button>
             <button type="button" class="btn-secondary" onclick="openModal('explainer-modal')">
-              <i class="fa-solid fa-circle-info" aria-hidden="true"></i> What is this?
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i> How does this help me?
             </button>
           </div>
         </section>
@@ -165,10 +170,10 @@
             <div id="tab-content-code">
               <div class="editor-box">
                 <div class="editor-toolbar">
-                  <span><i class="fa-brands fa-python" aria-hidden="true"></i> input_sample.py</span>
+                  <span><span class="macos-dots" aria-hidden="true"><span class="macos-dot red"></span><span class="macos-dot yellow"></span><span class="macos-dot green"></span></span><i class="fa-brands fa-python" aria-hidden="true"></i> input_sample.py</span>
                   <label for="sample-preset-select" class="sr-only">Choose example</label>
                   <select id="sample-preset-select" class="preset-dropdown" onchange="loadPresetFromDropdown(this.value)">
-                    <option value="" disabled selected>More examples...</option>
+                    <option value="" disabled selected>More ready-made examples...</option>
                     <option value="safe">Safe Math Package</option>
                     <option value="stealer">AWS Credential Stealer</option>
                     <option value="backdoor">Obfuscated Dynamic Backdoor</option>
@@ -178,12 +183,12 @@
                     <option value="cryptominer">Cryptominer Dropper</option>
                   </select>
                 </div>
-                <textarea id="code-input" class="code-textarea" spellcheck="false" placeholder="# Paste Python code here or click 'Try a safe package' above..." oninput="updateCharCount()" aria-label="Python source code input"></textarea>
+                <textarea id="code-input" class="code-textarea" spellcheck="false" placeholder="# Paste Python code here or click an example button above..." oninput="updateCharCount()" aria-label="Python source code input"></textarea>
                 <div class="char-counter" id="char-counter-text">0 / 200,000 characters</div>
               </div>
 
               <button type="button" class="btn-primary" id="scan-code-btn" onclick="executeScan('code')" style="width: 100%;">
-                <i class="fa-solid fa-shield-virus" aria-hidden="true"></i> Scan code
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Safety Now
               </button>
             </div>
 
@@ -198,7 +203,7 @@
               </div>
 
               <button type="button" class="btn-primary" id="scan-file-btn" onclick="executeScan('file')" disabled style="width: 100%;">
-                <i class="fa-solid fa-shield-virus" aria-hidden="true"></i> Scan file
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Check Uploaded File
               </button>
             </div>
           </section>
@@ -243,7 +248,7 @@
                 <i class="fa-solid fa-circle-check" style="color: var(--color-clean);"></i>
               </div>
               <div>
-                <div class="verdict-human-sentence" id="verdict-human-sentence">Ready for analysis. Paste code and press Scan.</div>
+                <div class="verdict-human-sentence" id="verdict-human-sentence">Ready to check. Pick an example or paste code, then click Check Safety Now.</div>
                 <div class="verdict-badges-row">
                   <span class="badge-tag badge-clean" id="verdict-tech-badge">IDLE</span>
                   <span class="badge-tag" id="verdict-plain-badge">Awaiting code</span>
@@ -309,7 +314,7 @@
           <!-- Simple View Container (Default) -->
           <div id="simple-view-findings">
             <div id="simple-cards-container">
-              <p class="text-muted" style="padding: var(--space-4); text-align: center;">No findings to display yet.</p>
+              <p class="text-muted" style="padding: var(--space-4); text-align: center;">No problems spotted yet.</p>
             </div>
           </div>
 
@@ -413,7 +418,7 @@
           </div>
 
           <p style="margin-bottom: var(--space-4);">
-            <strong>SupplyShield</strong> is an autonomous software supply-chain security audit and detonation platform developed to defend against dependency confusion, malicious typosquats, and multi-stage backdoors before installation.
+            <strong>SupplyShield</strong> is a Python package safety scanner designed to help beginners and developers spot dependency confusion, malicious typosquats, and hidden backdoors before running <code>pip install</code>.
           </p>
 
           <h3 style="margin: var(--space-4) 0 var(--space-2);">Security Jargon Glossary</h3>
