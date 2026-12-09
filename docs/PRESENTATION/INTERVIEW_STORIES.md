@@ -13,7 +13,7 @@
 - **Action:**  
   In `backend/engine/sandbox.py`, I implemented a runtime monkeypatching hook (`DYN-SLEEP-001`, mapped to MITRE ATT&CK T1497.003 - Virtualization/Sandbox Evasion: Time Based). In the pre-exec prelude injected into the isolated child process, we override `time.sleep` with a wrapped function. When the malware calls `time.sleep(N)`, our wrapper logs the evasive attempt, fast-forwards the timer by reducing the delay to `0.001` seconds, and allows execution to proceed directly to the payload, where our canary tripwires and PEP 578 audit hooks (`sys.addaudithook`) capture the malicious behavior immediately.
 - **Result:**  
-  Evasive samples that previously timed out now execute within milliseconds (the full dynamic analysis pipeline maintains a median latency of **356.53 ms**), and the evasion technique itself adds a positive detection score towards the final risk assessment.
+  Evasive samples that previously timed out now execute quickly (the full weak-mode dynamic pipeline maintains a median latency of **337.63 ms**), and the evasion technique itself adds a positive detection score towards the final risk assessment.
 
 ---
 
@@ -50,11 +50,11 @@
 - **Task:**  
   Build a dual-validation framework: an automated unit/integration test suite for regression prevention, and a scientific benchmark harness with a balanced dataset.
 - **Action:**  
-  1. I wrote an **83-test pytest suite** covering AST parser rules, dynamic sandbox canary triggers, API security (auth, rate limits, size bounds, XSS escaping), CLI exit codes, and YARA-style custom policies.
-  2. For the frontend, I wrote **10 standalone Node.js automated tests** verifying view toggles, plain-language summaries, and security glossary mappings.
-  3. In `benchmarks/build_dataset.py` and `benchmarks/evaluate.py`, I compiled a ground-truth dataset of **72 packages**—including 50 real benign utilities from PyPI and 22 real supply-chain attack vectors (reverse shells, credential stealers, cryptominers, DNS exfiltrators, typosquats).
+  1. I wrote a **113-test pytest suite** covering AST parser rules, DoS bounds, dynamic sandbox canary triggers, API security (auth, TrustedHost, Origin, CSRF, rate limits, size bounds, XSS escaping), SQLite hash-chain tamper checks, CLI exit codes, custom policies, and mocked **Gemini API** explanations.
+  2. For the frontend, I wrote **12 standalone Node.js automated tests** verifying view toggles, plain-language summaries, severity filtering, slide-in sheets, theme tokens, and security glossary mappings.
+  3. In `benchmarks/build_dataset.py` and `benchmarks/evaluate.py`, I compiled **72 labeled synthetic samples** (`50` synthetic benign modules + `22` self-written attack vectors) alongside inert DataDog malware files and a Top-50 real PyPI sdist study.
 - **Result:**  
-  The test suite maintains a **100% pass rate** (83/83 backend, 10/10 frontend). The benchmark proved a **94.44% overall detection accuracy**, **90.91% recall**, **90.91% precision**, and a **4.00% false positive rate**, with all raw logs and confusion matrix data published in `benchmarks/RESULTS.md`.
+  The test suite maintains a **100% pass rate** (`113/113` backend, `12/12` frontend). On the 72 labeled synthetic samples it achieved **100.00% precision & recall** (Wilson 95% CI `[85.13%, 100.00%]`), paired with **3/5** DataDog package detections and an honest **76.0% FPR** study on real PyPI sdists in `benchmarks/REAL_PYPI_RESULTS.md`.
 
 ---
 
@@ -65,7 +65,7 @@
 - **Task:**  
   I wanted to solve a high-impact, unsolved problem at the intersection of Systems Programming, Security Engineering, and Developer Tooling.
 - **Action:**  
-  Rather than building another generic web app or a wrapper around commercial APIs, I designed an autonomous pipeline that acts as a proactive gatekeeper. It provides zero-latency static checks (median **1.15 ms**) that can run on every git commit, paired with deeper sandbox analysis (median **356.53 ms**) for suspicious candidates.
+  Rather than building another generic web app or a wrapper around commercial APIs, I designed a multi-stage security pipeline that acts as a proactive gatekeeper. It provides fast static checks (small-file median **3.95 ms**), deeper sandbox analysis (`WEAK_HOST_SUBPROCESS` median **337.63 ms**), and an optional **Gemini API** explainer (`backend/services/ai_explain.py`, off by default) for suspicious snippets.
 - **Result:**  
   The project bridges developer usability and deep security analysis, complete with MITRE ATT&CK alignment, structured compliance reports, and CI/CD blocking capabilities.
 

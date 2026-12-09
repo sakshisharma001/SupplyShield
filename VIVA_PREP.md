@@ -123,29 +123,23 @@ Multi-vector correlation bonuses are applied when static and dynamic indicators 
 **Answer:** Simple averaging creates severe false negatives. If an offline sandbox executes code without network access, its dynamic score is 0. If static AST detects a confirmed backdoor (`score = 100`), averaging them yields 50, diluting a critical threat to medium risk. Our weighted maximum formula (`max * 0.75 + min * 0.25`) ensures a critical finding in either domain guarantees a malicious verdict.
 - **Code Reference:** [risk_scorer.py](file:///backend/engine/risk_scorer.py#L52-L65).
 
-### Q20: What are the exact evaluation metrics from your real benchmark run?
-**Answer:** Tested against 72 real samples (50 Benign, 22 Malicious):
-- **Detection Accuracy:** **94.44%**
-- **Precision:** **90.91%**
-- **Recall (Sensitivity):** **90.91%**
-- **F1 Score:** **0.9091**
-- **False Positive Rate (FPR):** **4.00%** (48/50 benign passed as clean)
-- **AST Scan Latency:** Median (p50): **1.15 ms**, p99: **3.55 ms**
-- **Full Pipeline Latency:** Median (p50): **356.53 ms**, p99: **658.2 ms**
-- **Code Reference:** [RESULTS.md](file:///benchmarks/RESULTS.md#L21-L53) and script [evaluate.py](file:///benchmarks/evaluate.py).
+### Q20: What are the exact evaluation metrics from your benchmark run?
+**Answer:** Evaluated in `WEAK_HOST_SUBPROCESS` mode (`SUPPLYSHIELD_ALLOW_WEAK_MODE=1`) against **72 labeled synthetic samples** (`50` synthetic benign + `22` self-written malicious):
+- **Precision & Recall:** **100.00%** (`22/22`, Wilson 95% CI **`[85.13%, 100.00%]`**)
+- **F1 Score:** **1.0000**
+- **False Positive Rate (Synthetic):** **0.00%** (`0/50`, `[0.00%, 7.13%]`)
+- **AST Scan Latency (Small `<1KB` / Medium `1–5KB` / Large `>5KB`):** p50 = **`3.95 ms` / `28.92 ms` / `2595.75 ms`**
+- **Full Pipeline Latency (Weak Mode):** p50 = **`337.63 ms`**, p95 = **`440.86 ms`** (Docker mode latency not measured on host)
+- **Real-World Sanity Studies:** **3/5 packages (3/9 files)** detected on inert DataDog malware samples, and **76.0% FPR (38/50 packages)** on top-50 real PyPI sdists (documented honestly in [REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md)).
+- **Code Reference:** [RESULTS.md](benchmarks/RESULTS.md) and script [evaluate.py](benchmarks/evaluate.py).
 
-### Q21: What caused the 2 false positives in the benchmark evaluation?
-**Answer:**
-1. `22_env_loader.py`: A legitimate .env file parser triggered `SEC-CRED-005` because it contained the string literal `".env"`.
-2. `28_compression_helper.py`: A legitimate gzip utility triggered `SEC-OBF-007` because it called `gzip.decompress()`.
-Both received a score of 40 (`SUSPICIOUS`). This demonstrates the classic security tradeoff: strict heuristics catch obfuscated unpackers but require manual review for benign data compression utilities.
-- **Code Reference:** Failure analysis in [RESULTS.md](file:///benchmarks/RESULTS.md#L78-L87).
+### Q21: Why do real PyPI packages trigger a 76.0% false positive rate?
+**Answer:** Real-world libraries legitimately invoke `exec`/`__import__` (`six`, `numpy`, `wrapt`), `subprocess.run` in tests/build scripts (`packaging`, `multidict`), or store high-entropy tables (`idna`, `charset-normalizer`), which context-unaware static rules currently flag for human review. Reducing production FPR by scoping out `tests/` directories and allowlisting known build idioms is documented as next-step v2 work.
+- **Code Reference:** Failure breakdown in [REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md).
 
-### Q22: What caused the 2 false negatives in the benchmark evaluation?
-**Answer:**
-1. `mal_07_ransom_wiper.py`: Overwrote user documents without invoking recognized deletion APIs or triggering network canaries.
-2. `mal_12_dns_tunnel_exfiltration.py`: Exfiltrated data via DNS query (`socket.getaddrinfo`), which in offline/weak sandbox mode returned non-zero socket errors without establishing a TCP socket connection.
-- **Code Reference:** Failure analysis in [RESULTS.md](file:///benchmarks/RESULTS.md#L88-L97).
+### Q22: What caused misses on the DataDog real-malware subset?
+**Answer:** Out of 5 DataDog PyPI packages (`9` files scanned statically as inert text), `1337test`, `EZBEAMER`, and `PaypalOtpBypass` were caught (`3/5` packages), while `0wneg` (a harmless file-touch PoC) and `Roblox.-com` (empty `setup.py` whose `install_requires` payload lived only in package metadata) scored `0` (`MISSED`).
+- **Code Reference:** Per-file error analysis in [RESULTS.md](benchmarks/RESULTS.md).
 
 ### Q23: Why did you map findings to the MITRE ATT&CK framework?
 **Answer:** MITRE ATT&CK provides an industry-standard ontology for cyber adversary tactics, techniques, and procedures (TTPs). Rather than presenting arbitrary alert strings, mapping to techniques like `T1059.006 (Python Execution)`, `T1552.001 (Credentials in Files)`, and `T1027 (Obfuscated Information)` enables SOC analysts to correlate supply-chain telemetry with enterprise SIEM alerts.

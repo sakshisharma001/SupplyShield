@@ -17,6 +17,11 @@
     <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="MIT License" />
   </a>
   <img src="https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Gemini%20API-Optional%20Explainer-4285F4?style=flat-square&logo=googlegemini&logoColor=white" alt="Gemini API (Optional)" />
+</p>
+
+<p align="center">
+  <strong>Tech Stack:</strong> Python 3.12 &bull; FastAPI &bull; Compiler AST &bull; Docker / PEP 578 Sandbox &bull; SQLite &bull; WebSockets &bull; Vanilla JS &amp; CSS (<code>theme.css</code>) &bull; Gemini API (optional snippet explainer)
 </p>
 
 ---
@@ -25,7 +30,7 @@
 
 - 📋 **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** — Canonical post-hardening security audit & verification deliverable.
 - 🔬 **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Pre-fix vulnerability reproduction evidence across 21 security vectors.
-- 📊 **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)** — Empirical benchmark report (`50 synthetic benign + 22 self-written malicious` + `9 DataDog` files + Bandit/Semgrep comparison).
+- 📊 **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)** — Empirical benchmark report (`72 labeled synthetic samples`: `50` synthetic benign + `22` self-written malicious, plus `9 DataDog` files + Bandit/Semgrep comparison).
 - 🧪 **[benchmarks/REAL_PYPI_RESULTS.md](benchmarks/REAL_PYPI_RESULTS.md)** — Real-world false-positive study across 50 top PyPI sdists (1,086 files).
 - 🛡️ **[THREAT_MODEL.md](THREAT_MODEL.md)** — Formal threat model: assets, attack surfaces, adversaries, and security boundaries.
 - ⚠️ **[LIMITATIONS.md](LIMITATIONS.md)** — Honest documentation of sandbox boundaries, known bypasses, and design constraints.
@@ -38,13 +43,14 @@
 
 **SupplyShield** is a software supply-chain security scanner that audits third-party Python packages and npm manifests **before** installation on developer machines or CI/CD runners.
 
-It combines three layers of threat detection:
+It combines three detection layers plus an optional AI explanation helper:
 
 | Layer | Engine / Technology | Key Threat Vectors Detected |
 |---|---|---|
 | **Layer 1: Static AST** | Compiler AST Visitor + Alias Deobfuscation | Trojan Source (CVE-2021-42574), Base64/Hex/zlib/rot13/XOR unpackers, homoglyphs, combosquatting, `.pth` hooks, dangerous subprocesses |
 | **Layer 2: Dynamic Detonation** | Docker Container Sandbox (`--network none`) or Opt-In Host Mode (PEP 578) | Runtime socket/DNS attempts, credential file reading, time-bomb sleep delays, canary tripwires (fails closed `INCONCLUSIVE` if Docker unavailable unless `SUPPLYSHIELD_ALLOW_WEAK_MODE=1`) |
 | **Layer 3: Policy & Scorer** | Composite Risk Scorer + MITRE ATT&CK Mapping | Multi-stage exploit correlation, SLSA-inspired heuristic tier (not an official attestation), enterprise custom rules |
+| **Layer 4: Optional AI Helper** | Gemini API (`backend/services/ai_explain.py`) | Optional 2-sentence plain-English explanation of flagged snippets (`<= 500` chars) in CLI (`backend/cli.py`) & JSON/HTML reports (`report_generator.py`); off by default unless `GEMINI_API_KEY` is set |
 
 Every finding is mapped to the **[MITRE ATT&CK](backend/engine/mitre_taxonomy.py)** taxonomy and scored on a **0–100 composite risk scale**, returning `CLEAN` (`No known indicators found (not a guarantee)`), `SUSPICIOUS`, `INCONCLUSIVE`, or `CRITICAL_MALICIOUS`.
 
@@ -54,7 +60,7 @@ Every finding is mapped to the **[MITRE ATT&CK](backend/engine/mitre_taxonomy.py
 
 All metrics below are generated automatically by `python benchmarks/evaluate.py`, `python benchmarks/evaluate_real_pypi.py`, and `python eval/run_eval.py`. **No fabricated or estimated metrics.**
 
-### 1. Tuned Synthetic Corpus (50 Synthetic Benign + 22 Self-Written Malicious)
+### 1. Tuned Synthetic Corpus (72 Labeled Synthetic Samples: 50 Benign + 22 Malicious)
 Evaluated in `WEAK_HOST_SUBPROCESS` mode (`SUPPLYSHIELD_ALLOW_WEAK_MODE=1`); Docker mode was not measured on this Windows host:
 
 | Metric | Empirical Value | Wilson 95% CI | Notes |
@@ -164,7 +170,7 @@ pip install pytest httpx
 
 ### 2. Run the Full Test Suite (100% Pass)
 ```bash
-# Backend pytest suite (113 tests) + Frontend unit tests (10 tests)
+# Backend pytest suite (113 tests) + Frontend unit tests (12 tests)
 python -m pytest backend/ -v
 node tests_frontend/frontend.test.js
 ```
@@ -219,7 +225,7 @@ python backend/cli.py scan samples/DO_NOT_RUN/obfuscated_backdoor.py --fail-on C
 SupplyShield/
 ├── .github/          # CI/CD security audit workflows, issue templates, and PR template
 ├── backend/          # FastAPI REST gateway, AST static engine, dynamic sandbox, and risk scorer
-├── benchmarks/       # Empirical evaluation runner and 72-package benchmark dataset
+├── benchmarks/       # Empirical evaluation across 72 labeled synthetic samples + DataDog/PyPI studies
 ├── docs/             # Usability testing protocol, presentation pitch scripts, and screenshots
 ├── eval/             # Lightweight 20-sample synthetic dataset and precision/recall runner
 ├── frontend/         # SOC dashboard and beginner-friendly user interface
@@ -227,6 +233,24 @@ SupplyShield/
 ├── scripts/          # Operational utilities for repo setup, demo reset, and offline health check
 └── tests_frontend/   # Standalone Node.js unit tests for the dashboard UI
 ```
+
+---
+
+## 🧩 Design Decisions
+
+1. **Module split (`backend/api/`, `backend/engine/`, `backend/services/`, `backend/database.py`):**
+   - `backend/api/routes_scan.py` and `backend/api/websocket_feed.py` handle HTTP/WebSocket routes alongside security middleware in `backend/main.py`.
+   - Detection code lives in `backend/engine/` (`ast_analyzer.py`, `sandbox.py`, `risk_scorer.py`), optional Gemini explanations live in `backend/services/ai_explain.py`, and SQLite hash-chained persistence lives in `backend/database.py` so engines can be tested without starting FastAPI.
+2. **Fail-closed sandbox (`backend/engine/sandbox.py`, `backend/engine/risk_scorer.py`):**
+   - If Docker is missing and `SUPPLYSHIELD_ALLOW_WEAK_MODE` is not set, `DynamicSandbox.detonate()` refuses host execution (`REFUSED_NO_ISOLATION`).
+   - `RiskScoringEngine.compute_assessment()` applies a minimum score floor of `50` and returns `INCONCLUSIVE` so unisolated environments never report `CLEAN`.
+3. **Separate 3-stage pipeline (`backend/api/routes_scan.py`):**
+   - `execute_security_pipeline()` runs AST checks (`backend/engine/ast_analyzer.py`), sandbox detonation (`backend/engine/sandbox.py`), and risk scoring (`backend/engine/risk_scorer.py`) sequentially.
+   - Static AST catches unexecuted conditional branches (like hostname or date checks), dynamic hooks record runtime file/network/sleep actions, and scoring correlates multi-stage behavior.
+4. **Environment-variable config (`backend/config.py`, `backend/services/ai_explain.py`):**
+   - `Settings` loads runtime flags from `os.environ` (`SUPPLYSHIELD_ALLOW_WEAK_MODE`, `SUPPLYSHIELD_API_KEY`, `SUPPLYSHIELD_SANDBOX_TIMEOUT`, `SUPPLYSHIELD_RATE_LIMIT`, `SUPPLYSHIELD_AUDIT_STORE_FULL_SOURCE`) with safe defaults; `GEMINI_API_KEY` stays optional in `backend/services/ai_explain.py` (returns `None` when unset or on error).
+5. **Known trade-offs & limitations (`LIMITATIONS.md`, `backend/main.py`, `backend/engine/ast_analyzer.py`, `benchmarks/REAL_PYPI_RESULTS.md`):**
+   - Opt-in host fallback has no OS container boundary (native C/`ctypes` calls can bypass Python hooks), busy-wait spinloops hit the `10.0s` watchdog timeout (`INCONCLUSIVE`), AST decoding stops at depth `3` (`50,000` nodes / `3.0s` budget), `RateLimitMiddleware` is single-process in-memory (`10,000` IP cap), and top-50 real PyPI sdists hit a `76.0%` false-positive rate.
 
 ---
 
@@ -251,13 +275,13 @@ Inspects historical package scans, risk scores, SLSA levels, and generated audit
 *Every metric below is backed by committed scripts in `benchmarks/` and `eval/`, reproducible via `python benchmarks/evaluate.py` and `python eval/run_eval.py`:*
 
 - **Option 1 (Security Engineering & Malware Analysis):**  
-  *"Built a Python supply-chain malware scanner (AST compiler visitor + PEP 578 audit hooks + Docker isolation), achieving 100.00% recall (95% CI: [85.13%, 100.00%]) and 100.00% precision on 72 synthetic benchmark files, 3/5 package detections on inert DataDog PyPI malware samples, and an empirical 76% FPR study across top-50 real PyPI sdists."*
+  *"Built a Python supply-chain malware scanner (AST compiler visitor + PEP 578 audit hooks + Docker isolation), achieving 100.00% recall (95% CI: [85.13%, 100.00%]) and 100.00% precision on 72 labeled synthetic samples, 3/5 package detections on inert DataDog PyPI malware samples, and an empirical 76% FPR study across top-50 real PyPI sdists."*
 
 - **Option 2 (Full-Stack & Systems Performance):**  
-  *"Engineered a FastAPI + WebSocket + SQLite security scanner with SHA-256 hash-chained audit logs, fail-closed `INCONCLUSIVE` handling, and CSRF/Origin/TrustedHost defenses; verified with 113 pytest backend tests and 10 Node.js frontend tests (small-file AST p50 = 3.95 ms)."*
+  *"Engineered a FastAPI + WebSocket + SQLite security scanner with SHA-256 hash-chained audit logs, fail-closed `INCONCLUSIVE` handling, and CSRF/Origin/TrustedHost defenses; verified with 113 pytest backend tests and 12 Node.js frontend tests (small-file AST p50 = 3.95 ms)."*
 
 - **Option 3 (DevSecOps & CI/CD Security):**  
-  *"Built a CI/CD supply-chain CLI gate mapping findings to MITRE ATT&CK with standardized 0/1/2 exit codes, optional snippet-bounded (`<=500` chars) Gemini explanations, and XSS-escaped HTML/JSON reporting."*
+  *"Built a CI/CD supply-chain CLI gate mapping findings to MITRE ATT&CK with standardized 0/1/2 exit codes, optional Gemini API snippet explanation (`<=500` chars via `backend/services/ai_explain.py`), and HTML-escaped compliance reporting."*
 
 ---
 

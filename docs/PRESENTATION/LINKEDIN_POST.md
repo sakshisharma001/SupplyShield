@@ -1,6 +1,6 @@
 # LinkedIn Post Drafts & Project Story
 
-> **Ground Rule Notice:** Every metric cited below is backed by the benchmark evaluation in `benchmarks/RESULTS.md` and automated test runs (83 backend tests, 10 frontend tests).
+> **Ground Rule Notice:** Every metric cited below matches `benchmarks/RESULTS.md` and automated test runs (`113` backend pytest tests, `12` frontend Node tests).
 
 ---
 
@@ -16,10 +16,10 @@ Instead of relying on regex or external commercial APIs, SupplyShield inspects u
 3. **MITRE ATT&CK Risk Scorer:** Synthesizes indicators into an explainable 0–100 risk score with live WebSocket updates and CI/CD blocking capabilities.
 
 📊 **Validation & Measured Numbers:**
-- Evaluated against a real dataset of 72 packages (50 benign PyPI modules + 22 attack vectors).
-- **94.44% Detection Accuracy** | **90.91% Recall** | **4.00% False Positive Rate**.
-- Median AST latency: **1.15 ms** | Median full pipeline detonation: **356.53 ms**.
-- 100% automated test pass rate (83 pytest cases + 10 frontend validation tests).
+- Evaluated against **72 labeled synthetic samples** (`50` synthetic benign modules + `22` self-written attack vectors): **100.00% Precision & Recall** (Wilson 95% CI `[85.13%, 100.00%]`), `0.00%` synthetic FPR.
+- Also tested on inert DataDog malware (`3/5` packages) and Top-50 real PyPI sdists (`76.0%` FPR, documented openly in `benchmarks/REAL_PYPI_RESULTS.md`).
+- Small-file AST median latency: **3.95 ms** | Full weak-mode pipeline p50: **337.63 ms** | Optional **Gemini API** snippet explanations (`backend/services/ai_explain.py`, off by default).
+- Verified with **113 pytest tests** + **12 Node.js frontend tests**.
 
 It’s an educational prototype with real limitations (e.g., host fallback doesn't replace kernel-level microVMs, and busy-wait loops hit watchdog limits), but building it taught me an immense amount about compiler design, OS-level process management, and DevSecOps engineering.
 
@@ -38,7 +38,7 @@ I would love feedback, critique, or advice from security and systems engineers!
 
 When I began researching modern application security, one statistic stood out: over 90% of code running in modern software stacks comes from open-source dependencies. Yet, traditional security scanners operate primarily on known vulnerabilities (CVEs) already published in National Vulnerability Databases.
 
-Zero-day supply-chain attacks do not have CVEs when they are first uploaded to PyPI or npm. An attacker who uploads a malicious package with a base64-encoded reverse shell in `setup.py` can compromise developer machines the second they run `pip install`.
+Unpublished supply-chain attacks do not have CVEs when they are first uploaded to PyPI or npm. An attacker who uploads a malicious package with a base64-encoded reverse shell in `setup.py` can compromise developer machines the second they run `pip install`.
 
 I built **SupplyShield** to explore how developer workstations and CI/CD pipelines can defend themselves proactively. I decided not to use high-level black-box wrappers, but instead to build each layer from scratch:
 - I dove deep into Python's compiler internals via the `ast` module to understand how Abstract Syntax Trees represent code execution without executing it.

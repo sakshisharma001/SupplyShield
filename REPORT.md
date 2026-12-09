@@ -38,7 +38,7 @@ Every issue has been resolved. Every claim made in this project is TRUE and demo
 | **`backend/api/routes_scan.py`** | Missing authentication, no character/size bounds on `/api/scan/code`, vulnerable to path traversal. | 1. Implemented API Key authentication via `X-API-Key` and `Authorization: Bearer <key>`.<br>2. Enforced HTTP 413 character limit (`MAX_CODE_LENGTH_CHARS = 200,000`).<br>3. Path traversal protection using `os.path.basename()`. |
 | **`backend/main.py`** | Unrestricted CORS (`allow_origins=["*"]`), no request rate limiting. | 1. Restricted CORS to explicit local origins (`127.0.0.1`, `localhost`).<br>2. Added sliding window `RateLimitMiddleware` (30 req/min per IP).<br>3. Added `RequestAuditMiddleware` with execution timing headers. |
 | **`backend/engine/report_generator.py`** | Unsanitized interpolation of user code and finding snippets created Stored XSS in HTML reports. | Universal context-aware HTML entity sanitization via `html.escape(quote=True)`. |
-| **`benchmarks/build_dataset.py` & `evaluate.py`** | Fabricated metrics without empirical scripts. | Built automated 72-sample corpus (50 Benign from PyPI + 22 Malicious attack vectors) and automated benchmark evaluation script generating `benchmarks/RESULTS.md`. |
+| **`benchmarks/build_dataset.py` & `evaluate.py`** | Fabricated metrics without empirical scripts. | Built automated 72-sample labeled synthetic corpus (50 synthetic benign + 22 self-written malicious) and automated benchmark evaluation script generating `benchmarks/RESULTS.md`. |
 | **`frontend/styles.css`** | Inconsistent neon styling, no dark/light system, poor accessibility contrast. | Built WCAG AA compliant design system using CSS variables: Inter/JetBrains Mono typography, strict semantic severity tokens, dark/light themes, keyboard focus rings, responsive to 360px. |
 | **`frontend/index.html`** | Technical jargon overwhelmed beginners; no clear guidance. | Redesigned with: 3-step beginner strip, dual view toggle (Simple vs Technical), radial SVG risk gauge, "What should I do?" concrete guidance box, live terminal feed, and accessible modals. |
 | **`frontend/app.js`** | Old monolithic controller lacking view toggle and glossary. | Complete rewrite: Simple/Technical mode with `sessionStorage` persistence, plain-language verdict mapping, rule explanation dictionary with fallback, security jargon glossary, 5-step onboarding tour, Stored XSS defense, and WebSocket stepper synchronization. |
@@ -91,13 +91,13 @@ Every issue has been resolved. Every claim made in this project is TRUE and demo
 
 ---
 
-## 4. Real Empirical Benchmark Results
+## 4. Historical Pre-Hardening Milestone Benchmark Snapshot
 
-Measured by running `python benchmarks/evaluate.py` against 72 real packages on the host machine:
+Measured at that initial pre-hardening milestone by running `python benchmarks/evaluate.py` against 72 labeled synthetic samples (50 synthetic benign + 22 self-written malicious) — see **[benchmarks/RESULTS.md](benchmarks/RESULTS.md)** for current post-hardening metrics (`100.00%` precision/recall on 72 synthetic samples, `3/5` DataDog recall, and `76.0%` top-50 PyPI FPR):
 
-| Performance Metric | Measured Value | Benchmark Description |
+| Performance Metric | Historical Snapshot Value | Benchmark Description |
 | :--- | :---: | :--- |
-| **Total Corpus Size** | **72** | 50 Benign modules + 22 Malicious variants |
+| **Total Corpus Size** | **72** | 50 synthetic benign modules + 22 self-written malicious samples |
 | **True Positives (TP)** | **20** | Confirmed malicious packages correctly detected |
 | **True Negatives (TN)** | **48** | Clean packages verified without false alarms |
 | **False Positives (FP)** | **2** | `22_env_loader.py` (.env string), `28_compression_helper.py` (gzip.decompress) |
@@ -179,4 +179,4 @@ Lighthouse scores from this early milestone were **not automatically measured or
 
 ## 8. Milestone Summary
 
-This initial hardening snapshot was later extended across Phases 1–9 (`INCONCLUSIVE` fail-closed guards, SHA-256 hash-chained SQLite ledger, WebSocket Origin/TrustedHost/CSRF defenses, real DataDog & PyPI evaluations, and optional Gemini snippet explanation). See **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** for the verified current test suite (`113` pytest + `10` Node tests) and benchmark tables.
+This initial hardening snapshot was later extended across Phases 1–9 (`INCONCLUSIVE` fail-closed guards, SHA-256 hash-chained SQLite ledger, WebSocket Origin/TrustedHost/CSRF defenses, real DataDog & PyPI evaluations, and optional Gemini snippet explanation). See **[REPORT_SECURITY_FIXES.md](REPORT_SECURITY_FIXES.md)** for the verified current test suite (`113` pytest + `12` Node tests) and benchmark tables.

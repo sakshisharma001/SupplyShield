@@ -1,6 +1,6 @@
 # 2-Minute Spoken Pitch (Hinglish & English)
 
-> **Ground Rule Notice:** Every metric cited below is extracted directly from the verified benchmark in `benchmarks/RESULTS.md` (evaluated across 72 real Python packages on commit `327cab8b`).
+> **Ground Rule Notice:** Every metric cited below matches `benchmarks/RESULTS.md` (`72 labeled synthetic samples` + DataDog/Top-50 PyPI real-world studies).
 
 ---
 
@@ -15,7 +15,7 @@ Mera system **3 key stages** mein kaam karta hai:
 2. **Stage 2 (Dynamic Ephemeral Sandbox):** Code ko isolated sandbox environment mein execute kiya jata hai zero network access ke saath. Agar sample time-based evasion attempt karta hai (jaise `sleep(100)`), toh hamara custom hook use fast-forward kar deta hai, aur file/socket canaries tamper detect karte hi process tree ko kill kar deti hain.
 3. **Stage 3 (Risk Scoring & Telemetry):** Static aur dynamic findings ko MITRE ATT&CK techniques se map karke unified risk score (0-100) calculate hota hai, aur WebSocket ke through live dashboard pe visualize hota hai.
 
-**Measured Result:** Maine ise 72 real packages pe benchmark kiya (50 PyPI clean libraries + 22 attack vectors). Engine ne achieve kiya **94.44% detection accuracy**, **90.91% recall**, aur **4.00% false positive rate**, jisme static AST median latency sirf **1.15 milliseconds** hai (Full pipeline median latency: **356.53 milliseconds**).
+**Measured Result:** Maine ise **72 labeled synthetic samples** (`50` synthetic benign + `22` self-written attack vectors) pe benchmark kiya jahan precision aur recall **100.00%** raha (Wilson 95% CI `[85.13%, 100.00%]`), aur small-file AST median latency **3.95 ms** hai (`WEAK_HOST_SUBPROCESS` full pipeline p50 = **337.63 ms**). Honest validation ke liye maine real DataDog samples (`3/5` package detections) aur Top-50 real PyPI sdists (`76.0%` false-positive rate) par bhi test karke results openly document kiye hain. Plus flagged snippets ke liye optional **Gemini API** plain-English explainer (`backend/services/ai_explain.py`) bhi add kiya hai.
 
 **Honest Limitation:** Engine abhi prototype stage mein hai. Agar Docker present nahi hota, toh yeh Python-level audit hooks ke through host fallback mode mein chalta hai jo kernel-level container jitna isolated nahi hota. Dusra, CPU-bound busy-wait loops ko fast-forward nahi kiya ja sakta aur wo 10s watchdog timeout hit karte hain.
 
@@ -34,7 +34,7 @@ The engine executes in **three core stages**:
 2. **Stage 2: Dynamic Ephemeral Sandbox.** The package is executed in a network-isolated environment with synthetic canaries and audit hooks (PEP 578). If malware attempts time-delay evasion via `time.sleep()`, our runtime hook intercepts and skips the delay instantly, while canary tampering triggers an immediate process-tree SIGKILL.
 3. **Stage 3: MITRE ATT&CK Risk Scoring & Live Telemetry.** Static and dynamic indicators are mapped to standardized MITRE techniques, scored using a weighted non-linear model with severity floors, and streamed over WebSockets to an interactive SOC dashboard.
 
-**One Measured Result:** Evaluated on a real test corpus of 72 packages (50 benign PyPI packages and 22 real-world attack vectors), SupplyShield achieved a verified **94.44% detection accuracy**, **90.91% recall**, and an **F1 score of 0.9091**, with a median AST evaluation latency of **1.15 ms** and full dynamic detonation median latency of **356.53 ms**.
+**One Measured Result:** Evaluated on **72 labeled synthetic samples** (`50` synthetic benign modules + `22` self-written attack vectors) in guarded host mode, SupplyShield achieved **100.00% precision and recall** (Wilson 95% CI `[85.13%, 100.00%]`), with small-file AST p50 of **3.95 ms** and full-pipeline p50 of **337.63 ms**. We also measured **3/5 package detections** on inert DataDog malware files and honestly disclosed a **76.0% false-positive rate** across Top-50 real PyPI sdists, alongside an optional **Gemini API** snippet explainer (`backend/services/ai_explain.py`).
 
 **Honest Limitation:** This is an educational prototype, not an enterprise antivirus. When Docker daemon is unavailable, the fallback mode relies on Python `sys.addaudithook`, which cannot block raw C-extension or kernel-level escapes. Additionally, payloads with dynamic decoding beyond depth 3 are bounded to prevent AST decompression bombs.
 
