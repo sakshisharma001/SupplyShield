@@ -6,6 +6,7 @@ to scan Python files/directories, inspect threat scores, and block malicious bui
 
 import os
 import sys
+import io
 import json
 import argparse
 import requests

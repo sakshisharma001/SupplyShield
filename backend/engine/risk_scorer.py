@@ -47,7 +47,7 @@ class RiskScoringEngine:
         is_ast_fault = ast_status in (
             "SYNTAX_ERROR", "RECURSION_ERROR", "MEMORY_ERROR",
             "AST_NODE_LIMIT_EXCEEDED", "PAYLOAD_TOO_LARGE", "DECODE_ERROR",
-            "ERROR", "INCONCLUSIVE_ERROR"
+            "TIMEOUT", "ERROR", "INCONCLUSIVE_ERROR"
         ) or not ast_result.get("is_valid_syntax", True)
 
         is_sandbox_fault = sandbox_status in (

@@ -783,7 +783,7 @@ async function executeScan(type) {
         requestOptions.headers["Content-Type"] = "application/json";
         requestOptions.body = JSON.stringify({
             code: code,
-            filename: "input_sample.py"
+            package_name: "input_sample.py"
         });
 
         if (scanBtn) {
@@ -1227,7 +1227,7 @@ async function loadHistoryData() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
         const data = await res.json();
-        appState.historyData = Array.isArray(data) ? data : [];
+        appState.historyData = Array.isArray(data) ? data : (data.scans || []);
         renderHistoryTable(appState.historyData);
 
     } catch (err) {
@@ -1246,9 +1246,10 @@ function filterHistoryTable() {
     const verdictFilter = document.getElementById("history-verdict-filter")?.value || "ALL";
 
     const filtered = appState.historyData.filter(item => {
+        const pkgName = item.package_name || item.target_file || "";
         const matchesSearch = !searchVal || 
             String(item.id).toLowerCase().includes(searchVal) ||
-            String(item.target_file || "").toLowerCase().includes(searchVal);
+            String(pkgName).toLowerCase().includes(searchVal);
 
         const matchesVerdict = verdictFilter === "ALL" || item.verdict === verdictFilter;
 
@@ -1281,15 +1282,16 @@ function renderHistoryTable(records) {
 
     records.forEach(item => {
         const idSafe = escapeHtml(item.id);
-        const targetSafe = escapeHtml(item.target_file || "snippet.py");
-        const riskVal = Math.round(item.risk_score || 0);
+        const targetSafe = escapeHtml(item.package_name || item.target_file || "snippet.py");
+        const riskVal = Math.round(item.composite_risk_score !== undefined ? item.composite_risk_score : (item.risk_score || 0));
         const verdictSafe = escapeHtml(item.verdict || "CLEAN");
-        const slsaSafe = escapeHtml(item.slsa_tier || "SLSA Level 4");
-        const dateSafe = item.created_at ? new Date(item.created_at).toLocaleTimeString() : "--";
+        const slsaSafe = escapeHtml(item.slsa_level || item.slsa_tier || "SLSA-inspired heuristic");
+        const rawTime = item.scan_timestamp || item.created_at;
+        const dateSafe = rawTime ? String(rawTime) : "--";
 
         let badgeClass = "badge-clean";
         if (item.verdict === "CRITICAL_MALICIOUS") badgeClass = "badge-critical";
-        else if (item.verdict === "SUSPICIOUS") badgeClass = "badge-medium";
+        else if (item.verdict === "SUSPICIOUS" || item.verdict === "INCONCLUSIVE") badgeClass = "badge-medium";
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
@@ -1317,6 +1319,10 @@ async function viewScanDetails(scanId) {
 
         const data = await res.json();
         const scanObj = data.report || data;
+        const combinedFindings = scanObj.findings || [
+            ...(scanObj.static_findings || []),
+            ...(scanObj.dynamic_findings || [])
+        ];
 
         const content = document.getElementById("modal-report-content");
         if (content) {
@@ -1325,7 +1331,7 @@ async function viewScanDetails(scanId) {
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                         <div>
                             <p style="margin:0;"><strong>Audit ID:</strong> #${escapeHtml(scanId)}</p>
-                            <p style="margin:0;"><strong>Target Package:</strong> <code>${escapeHtml(scanObj.target_file || "snippet.py")}</code></p>
+                            <p style="margin:0;"><strong>Target Package:</strong> <code>${escapeHtml(scanObj.package_name || scanObj.target_file || "snippet.py")}</code></p>
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button type="button" class="btn-primary" style="padding: 6px 12px; font-size: 12px;" onclick="window.open('${API_BASE_URL}/api/scan/${scanId}/report/html', '_blank')">
@@ -1335,10 +1341,10 @@ async function viewScanDetails(scanId) {
                     </div>
                     <p><strong>Verdict:</strong> ${escapeHtml(scanObj.verdict || "UNKNOWN")}</p>
                     <p><strong>Risk Score:</strong> <span style="font-size: 18px; font-weight: 700;">${Math.round(scanObj.risk_score || scanObj.composite_risk_score || 0)}/100</span></p>
-                    <p><strong>Timestamp:</strong> ${escapeHtml(scanObj.created_at || new Date().toISOString())}</p>
+                    <p><strong>Timestamp:</strong> ${escapeHtml(scanObj.scan_timestamp || scanObj.created_at || new Date().toISOString())}</p>
                     <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin: 14px 0;">
-                    <h5>Findings Payload (${scanObj.findings ? scanObj.findings.length : 0}):</h5>
-                    <pre style="background: var(--bg-app); border: 1px solid var(--border-subtle); padding: 12px; border-radius: var(--radius-md); font-size: 11px; max-height: 240px; overflow-y: auto;">${escapeHtml(JSON.stringify(scanObj.findings || [], null, 2))}</pre>
+                    <h5>Findings Payload (${combinedFindings.length}):</h5>
+                    <pre style="background: var(--bg-app); border: 1px solid var(--border-subtle); padding: 12px; border-radius: var(--radius-md); font-size: 11px; max-height: 240px; overflow-y: auto;">${escapeHtml(JSON.stringify(combinedFindings, null, 2))}</pre>
                 </div>
             `;
         }
