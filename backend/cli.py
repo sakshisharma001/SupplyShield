@@ -15,6 +15,7 @@ from engine.ast_analyzer import analyze_source_ast
 from engine.sandbox import DynamicSandbox
 from engine.risk_scorer import RiskScoringEngine
 from engine.report_generator import generate_json_report, generate_html_report
+from services.ai_explain import explain_finding
 
 
 def print_banner():
@@ -115,6 +116,10 @@ def format_terminal_table(assessment: Dict[str, Any]) -> str:
             desc = f.get("title") or f.get("message") or f.get("description", "")
             output.append(f"  [{idx}] [{sev}] [{rule}] MITRE: {mitre}")
             output.append(f"      |-- {desc}")
+            snippet = f.get("snippet", "")
+            ai_exp = f.get("ai_explanation") or (explain_finding(snippet) if snippet and idx <= 3 else None)
+            if ai_exp:
+                output.append(f"      |-- AI explanation: {ai_exp}")
 
     return "\n".join(output)
 

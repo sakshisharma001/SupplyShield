@@ -9,6 +9,11 @@ from typing import Dict, Any, List
 import datetime
 import html
 
+try:
+    from backend.services.ai_explain import explain_finding
+except ModuleNotFoundError:
+    from services.ai_explain import explain_finding
+
 
 def generate_json_report(scan_record: Dict[str, Any]) -> Dict[str, Any]:
     """Generates an executive JSON security report for compliance & CI/CD tools."""
@@ -17,9 +22,21 @@ def generate_json_report(scan_record: Dict[str, Any]) -> Dict[str, Any]:
     verdict = scan_record.get("verdict", "UNKNOWN")
     slsa_level = scan_record.get("slsa_security_level", scan_record.get("slsa_level", "SLSA-Level-0"))
     
-    findings = scan_record.get("findings")
-    if findings is None:
-        findings = list(scan_record.get("static_findings", [])) + list(scan_record.get("dynamic_findings", []))
+    raw_findings = scan_record.get("findings")
+    if raw_findings is None:
+        raw_findings = list(scan_record.get("static_findings", [])) + list(scan_record.get("dynamic_findings", []))
+
+    findings = []
+    ai_calls = 0
+    for f in raw_findings:
+        item = dict(f)
+        snippet = item.get("snippet") or ""
+        if not item.get("ai_explanation") and snippet and ai_calls < 3:
+            ai_note = explain_finding(snippet)
+            if ai_note:
+                item["ai_explanation"] = ai_note
+                ai_calls += 1
+        findings.append(item)
 
     mitre_techniques = set()
     for f in findings:
@@ -79,12 +96,18 @@ def generate_html_report(scan_record: Dict[str, Any]) -> str:
         mitre_text = html.escape(str(f.get("mitre_tag") or f.get("mitre_id") or "N/A"))
         snippet = f.get("snippet", "")
         snippet_html = f'<br><code style="display:block; margin-top:4px; padding:4px 8px; background:#020617; border-radius:4px; font-size:11px; color:#e2e8f0; overflow-x:auto;">{html.escape(snippet)}</code>' if snippet else ""
+        ai_exp = f.get("ai_explanation")
+        ai_html = (
+            f'<div style="margin-top:6px; font-size:12px; color:#cbd5e1;">'
+            f'<strong>AI explanation:</strong> {html.escape(str(ai_exp))}</div>'
+            if ai_exp else ""
+        )
 
         findings_rows += f"""
         <tr>
             <td style="padding: 10px; border-bottom: 1px solid #334155;"><span style="background:{sev_color}; color: white; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 12px;">{html.escape(sev)}</span></td>
             <td style="padding: 10px; border-bottom: 1px solid #334155; font-weight: bold; font-family: monospace;">{rule_id}</td>
-            <td style="padding: 10px; border-bottom: 1px solid #334155;">{desc}{snippet_html}</td>
+            <td style="padding: 10px; border-bottom: 1px solid #334155;">{desc}{snippet_html}{ai_html}</td>
             <td style="padding: 10px; border-bottom: 1px solid #334155; font-family: monospace; color: #38BDF8;">{mitre_text}</td>
         </tr>
         """

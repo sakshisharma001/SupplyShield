@@ -168,6 +168,24 @@ python benchmarks/evaluate.py
 # Check benchmarks/RESULTS.md for generated output!
 ```
 
+### 3B. Synthetic Evaluation & Optional AI Explanation (`eval/`)
+Run the lightweight 20-sample synthetic check (10 benign + 10 synthetic suspicious patterns; no real malware):
+```bash
+python eval/run_eval.py
+```
+
+Real measured results from `eval/results.csv` (`WEAK_HOST_SUBPROCESS` mode when Docker is unavailable):
+
+| Samples | TP | FP | FN | TN | Precision | Recall |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 20 | 10 | 0 | 0 | 10 | 100.00% | 100.00% |
+
+Optional plain-English finding explanations are **off by default**. To enable them, set `GEMINI_API_KEY` in your environment (see `.env.example`); only the flagged snippet (max 500 characters) is sent, and reports include a separate `AI explanation:` line when available.
+
+**Limitations:**
+- `eval/` uses a small 20-sample synthetic dataset covering common patterns (`exec`/`eval`, `os.system`, `subprocess`, network/canary access) and does not represent real-world package complexity.
+- AI explanations can be inaccurate or miss context and should only supplement deterministic findings, never replace manual code review.
+
 ### 4. Start the Application & SOC Dashboard
 ```bash
 cd backend
@@ -194,6 +212,7 @@ SupplyShield/
 ├── backend/          # FastAPI REST gateway, AST static engine, dynamic sandbox, and risk scorer
 ├── benchmarks/       # Empirical evaluation runner and 72-package benchmark dataset
 ├── docs/             # Usability testing protocol, presentation pitch scripts, and screenshots
+├── eval/             # Lightweight 20-sample synthetic dataset and precision/recall runner
 ├── frontend/         # SOC dashboard and beginner-friendly user interface
 ├── samples/          # Sanitized, inert educational test fixtures (DO_NOT_RUN)
 ├── scripts/          # Operational utilities for repo setup, demo reset, and offline health check
