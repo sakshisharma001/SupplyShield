@@ -326,4 +326,34 @@ describe('SupplyShield Frontend Tests', () => {
         assert.equal(localStorage.getItem('supplyshield_theme'), 'dark');
     });
 
+    test('11. Segmented Severity Filtering & Detail Sheet Rendering', () => {
+        const mixed = [
+            { rule_id: 'AST-REV-001', severity: 'CRITICAL', description: 'Reverse shell', snippet: 'socket.connect()' },
+            { rule_id: 'AST-PROC-MED', severity: 'MEDIUM', description: 'Subprocess call', snippet: 'subprocess.run()' }
+        ];
+        window.renderFindingsViews(mixed);
+        assert.equal(document.getElementById('findings-count-pill').textContent, '2 findings');
+
+        window.setSeverityFilter('CRITICAL');
+        assert.equal(document.getElementById('findings-count-pill').textContent, '1 of 2 findings');
+
+        window.openFindingDetailSheet(0);
+        assert.ok(!document.getElementById('report-modal').classList.contains('hidden'));
+        assert.ok(document.getElementById('modal-report-content').innerHTML.includes('AST-REV-001'));
+
+        window.setSeverityFilter('ALL');
+        assert.equal(document.getElementById('findings-count-pill').textContent, '2 findings');
+    });
+
+    test('12. Theme CSS Variables File & Reduced Motion Compliance', () => {
+        const themeCss = fs.readFileSync(path.resolve(__dirname, '../frontend/theme.css'), 'utf8');
+        const stylesCss = fs.readFileSync(path.resolve(__dirname, '../frontend/styles.css'), 'utf8');
+        assert.ok(themeCss.includes('#F5F5F7') && themeCss.includes('#0071E3'));
+        assert.ok(themeCss.includes('#000000') && themeCss.includes('#1C1C1E') && themeCss.includes('#0A84FF'));
+        assert.ok(themeCss.includes('#34C759') && themeCss.includes('#FF3B30') && themeCss.includes('#FF9500'));
+        assert.ok(themeCss.includes('prefers-color-scheme: dark'));
+        assert.ok(stylesCss.includes('prefers-reduced-motion: reduce'));
+        assert.ok(stylesCss.includes('backdrop-filter: blur(20px)'));
+    });
+
 });

@@ -26,6 +26,8 @@ let appState = {
     selectedFile: null,
     currentScanReport: null,
     historyData: [],
+    severityFilter: "ALL",
+    historyVerdictFilter: "ALL",
     terminalAutoScroll: true,
     wsConnected: false,
     wsReconnectAttempts: 0,
@@ -388,10 +390,53 @@ function setViewMode(mode) {
     }
 }
 
-// ── Theme Switching System ───────────────────────────────────────────────────
+// ── Theme Switching System (System Preference Default + Manual Toggle) ─────
+function applyTheme(theme, persist = true) {
+    const icon = document.getElementById("theme-icon");
+    const btn = document.getElementById("theme-toggle-btn");
+    if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+        document.documentElement.setAttribute("data-theme", theme);
+    }
+    if (theme === "light") {
+        document.body.classList.remove("dark-theme");
+        document.body.classList.add("light-theme");
+        if (icon) {
+            icon.className = "fa-solid fa-moon";
+            icon.style.color = "var(--text-secondary)";
+        }
+        if (btn) btn.title = "Switch to Dark Theme";
+    } else {
+        document.body.classList.remove("light-theme");
+        document.body.classList.add("dark-theme");
+        if (icon) {
+            icon.className = "fa-solid fa-sun";
+            icon.style.color = "var(--status-warning)";
+        }
+        if (btn) btn.title = "Switch to Light Theme";
+    }
+    if (persist) {
+        localStorage.setItem("supplyshield_theme", theme);
+    }
+}
+
 function initTheme() {
-    const savedTheme = localStorage.getItem("supplyshield_theme") || "light";
-    setTheme(savedTheme);
+    const savedTheme = localStorage.getItem("supplyshield_theme");
+    if (savedTheme === "light" || savedTheme === "dark") {
+        applyTheme(savedTheme, false);
+    } else {
+        const prefersDark = typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        applyTheme(prefersDark ? "dark" : "light", false);
+    }
+    if (typeof window.matchMedia === "function") {
+        const mq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq && typeof mq.addEventListener === "function") {
+            mq.addEventListener("change", (e) => {
+                if (!localStorage.getItem("supplyshield_theme")) {
+                    applyTheme(e.matches ? "dark" : "light", false);
+                }
+            });
+        }
+    }
 }
 
 function toggleTheme() {
@@ -400,23 +445,7 @@ function toggleTheme() {
 }
 
 function setTheme(theme) {
-    const icon = document.getElementById("theme-icon");
-    if (theme === "light") {
-        document.body.classList.remove("dark-theme");
-        document.body.classList.add("light-theme");
-        if (icon) {
-            icon.className = "fa-solid fa-moon";
-            icon.style.color = "var(--text-secondary)";
-        }
-    } else {
-        document.body.classList.remove("light-theme");
-        document.body.classList.add("dark-theme");
-        if (icon) {
-            icon.className = "fa-solid fa-sun";
-            icon.style.color = "var(--color-medium)";
-        }
-    }
-    localStorage.setItem("supplyshield_theme", theme);
+    applyTheme(theme, true);
 }
 
 // ── Navigation Controller ────────────────────────────────────────────────────
@@ -424,9 +453,15 @@ function navigateTo(page) {
     appState.activePage = page;
 
     // Toggle nav buttons
-    document.querySelectorAll(".nav-link-btn").forEach(btn => btn.classList.remove("active"));
+    document.querySelectorAll(".nav-link-btn").forEach(btn => {
+        btn.classList.remove("active");
+        if (typeof btn.removeAttribute === "function") btn.removeAttribute("aria-current");
+    });
     const activeBtn = document.getElementById(`nav-${page}-btn`);
-    if (activeBtn) activeBtn.classList.add("active");
+    if (activeBtn) {
+        activeBtn.classList.add("active");
+        activeBtn.setAttribute("aria-current", "page");
+    }
 
     // Toggle page views
     document.querySelectorAll(".page-view").forEach(v => v.classList.add("hidden"));
@@ -595,14 +630,20 @@ async function checkBackendHealth() {
         clearTimeout(timeoutId);
 
         if (res.ok) {
-            if (dot) dot.style.backgroundColor = "var(--color-clean)";
+            if (dot) {
+                dot.className = "status-dot safe";
+                dot.style.backgroundColor = "var(--status-safe)";
+            }
             if (text) text.textContent = "Online";
             if (offlineBanner) offlineBanner.classList.add("hidden");
         } else {
             throw new Error(`HTTP ${res.status}`);
         }
     } catch (err) {
-        if (dot) dot.style.backgroundColor = "var(--color-critical)";
+        if (dot) {
+            dot.className = "status-dot offline";
+            dot.style.backgroundColor = "var(--status-suspicious)";
+        }
         if (text) text.textContent = "Offline";
         if (offlineBanner) offlineBanner.classList.remove("hidden");
     }
@@ -750,8 +791,24 @@ function copyTerminalLogs() {
     }
 }
 
+// ── Friendly Inline Scan Error Helpers ──────────────────────────────────────
+function showScanError(title, desc) {
+    const box = document.getElementById("scan-error-box");
+    const titleEl = document.getElementById("scan-error-title");
+    const descEl = document.getElementById("scan-error-desc");
+    if (titleEl) titleEl.textContent = title || "Could not finish safety check";
+    if (descEl) descEl.textContent = desc || "Please check your connection and try again.";
+    if (box) box.classList.remove("hidden");
+}
+
+function hideScanError() {
+    const box = document.getElementById("scan-error-box");
+    if (box) box.classList.add("hidden");
+}
+
 // ── Scan Execution Handler ───────────────────────────────────────────────────
 async function executeScan(type) {
+    hideScanError();
     resetPipelineStepper();
     const nodeAst = document.getElementById("step-node-ast");
     if (nodeAst) nodeAst.classList.add("active");
@@ -768,12 +825,12 @@ async function executeScan(type) {
         const code = codeInput ? codeInput.value : "";
 
         if (!code || !code.trim()) {
-            alert("Please paste Python source code or pick an example package first.");
+            showScanError("No code provided", "Paste Python source code or pick one of the sample buttons first.");
             return;
         }
 
         if (code.length > MAX_CODE_CHARS) {
-            alert(`Source code exceeds character limit (${code.length} > ${MAX_CODE_CHARS}).`);
+            showScanError("Code limit exceeded", `Source code exceeds ${MAX_CODE_CHARS.toLocaleString()} characters.`);
             return;
         }
 
@@ -792,7 +849,7 @@ async function executeScan(type) {
     } else {
         scanBtn = document.getElementById("scan-file-btn");
         if (!appState.selectedFile) {
-            alert("Please choose a .py package file first.");
+            showScanError("No file selected", "Choose a .py file first before starting the safety check.");
             return;
         }
 
@@ -849,7 +906,7 @@ async function executeScan(type) {
         updateThreatDashboard(report);
 
     } catch (err) {
-        alert(`Scan failed: ${err.message}`);
+        showScanError("Safety check failed", err.message);
         logTerminal("CRITICAL", `[ERROR] Scan aborted: ${err.message}`);
         resetPipelineStepper();
     } finally {
@@ -889,11 +946,11 @@ function updateThreatDashboard(report) {
         gaugeCircle.style.strokeDashoffset = offset;
 
         if (riskScore >= 70) {
-            gaugeCircle.style.stroke = "var(--color-critical)";
+            gaugeCircle.style.stroke = "var(--status-suspicious)";
         } else if (riskScore >= 30) {
-            gaugeCircle.style.stroke = "var(--color-medium)";
+            gaugeCircle.style.stroke = "var(--status-warning)";
         } else {
-            gaugeCircle.style.stroke = "var(--color-clean)";
+            gaugeCircle.style.stroke = "var(--status-safe)";
         }
     }
 
@@ -1069,33 +1126,132 @@ function renderActionGuidance(verdict, findings) {
     });
 }
 
+// ── Segmented Severity Filter & Detail Sheet ─────────────────────────────────
+function setSeverityFilter(level) {
+    appState.severityFilter = level || "ALL";
+    document.querySelectorAll("#severity-filter-control .segment-btn").forEach(btn => {
+        const match = btn.getAttribute("data-severity") === appState.severityFilter;
+        btn.classList.toggle("active", match);
+        btn.setAttribute("aria-checked", match ? "true" : "false");
+    });
+    renderFindingsViews(window._allFindings || [], true);
+}
+
+function filterFindingsBySeverity(findings, filterLevel) {
+    if (!filterLevel || filterLevel === "ALL") return findings;
+    return findings.filter(f => {
+        const sev = (f.severity || "MEDIUM").toUpperCase();
+        if (filterLevel === "CRITICAL") return sev === "CRITICAL";
+        if (filterLevel === "WARNING") return sev === "HIGH" || sev === "MEDIUM";
+        if (filterLevel === "LOW") return sev === "LOW" || sev === "INFO";
+        return true;
+    });
+}
+
+function openFindingDetailSheet(findingIndex) {
+    const f = (window._lastRenderedFindings || [])[findingIndex];
+    const content = document.getElementById("modal-report-content");
+    if (!f || !content) return;
+
+    const ruleId = f.rule_id || f.category || "RULE-UNKNOWN";
+    const explanation = getRuleExplanation(ruleId, f.description || f.message, f.snippet || f.evidence);
+    const severity = (f.severity || "MEDIUM").toUpperCase();
+    const mitre = f.mitre_tag || f.mitre_id || "T1059";
+
+    let badgeClass = "badge-medium";
+    if (severity === "CRITICAL") badgeClass = "badge-critical";
+    else if (severity === "LOW") badgeClass = "badge-low";
+
+    content.innerHTML = `
+        <div style="display: flex; flex-direction: column; gap: var(--space-4);">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="badge-tag ${badgeClass}">${escapeHtml(severity)}</span>
+                <a href="https://attack.mitre.org/techniques/${escapeHtml(mitre.replace('.', '/'))}" target="_blank" rel="noopener" class="mitre-tag">
+                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${escapeHtml(mitre)}
+                </a>
+            </div>
+            <div>
+                <h4 style="margin-bottom: 4px;">${escapeHtml(explanation.title)}</h4>
+                <p class="text-secondary" style="font-size: 0.92rem;"><strong>Why this is risky:</strong> ${escapeHtml(explanation.risk)}</p>
+            </div>
+            <div>
+                <p class="text-secondary" style="font-size: 0.92rem;"><strong>What we observed:</strong> ${escapeHtml(f.description || f.message || explanation.whatSaw)}</p>
+            </div>
+            ${f.ai_explanation ? `<div class="finding-ai-note"><strong>AI explanation:</strong> ${escapeHtml(f.ai_explanation)}</div>` : ""}
+            <div>
+                <div style="font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">
+                    Code Snippet ${f.line !== undefined ? `(Line ${escapeHtml(f.line)})` : ""}
+                </div>
+                <pre class="code-snippet-block"><code>${escapeHtml(f.snippet || f.evidence || "# No source snippet captured for this event.")}</code></pre>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); flex-wrap: wrap;">
+                <span class="text-muted" style="font-size: 0.8rem;">Rule: <code>${escapeHtml(ruleId)}</code></span>
+                <div style="display: flex; gap: var(--space-2);">
+                    <button type="button" class="btn-secondary" onclick="closeModal('report-modal')">Close</button>
+                    <button type="button" class="btn-primary" style="min-height: 38px; padding: 6px 16px; font-size: 0.88rem;" onclick="closeModal('report-modal'); openAiFixModal(${findingIndex});">
+                        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Suggest Fix
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    openModal("report-modal");
+}
+
 // ── Render Findings (Simple Cards & Technical Table) ─────────────────────────
-function renderFindingsViews(findings) {
+function renderFindingsViews(rawFindings, isFiltered = false) {
+    if (!isFiltered) {
+        window._allFindings = Array.isArray(rawFindings) ? rawFindings : [];
+    }
+    const allFindings = window._allFindings || [];
+    const findings = filterFindingsBySeverity(allFindings, appState.severityFilter);
+
     const countPill = document.getElementById("findings-count-pill");
     if (countPill) {
-        countPill.textContent = `${findings.length} finding${findings.length === 1 ? "" : "s"}`;
+        if (appState.severityFilter !== "ALL" && allFindings.length !== findings.length) {
+            countPill.textContent = `${findings.length} of ${allFindings.length} finding${allFindings.length === 1 ? "" : "s"}`;
+        } else {
+            countPill.textContent = `${findings.length} finding${findings.length === 1 ? "" : "s"}`;
+        }
     }
 
     const simpleCards = document.getElementById("simple-cards-container");
     const techTbody = document.getElementById("technical-findings-tbody");
 
-    // Empty state
+    // Empty state (Friendly inline SVG, zero external images)
     if (!findings || findings.length === 0) {
+        const isFilteredEmpty = allFindings.length > 0 && appState.severityFilter !== "ALL";
+        const emptyMessage = isFilteredEmpty
+            ? "No findings match this severity filter. Select All to inspect every alert."
+            : "<strong>No known indicators found.</strong> Nothing suspicious was spotted in code checks or sandbox detonation (not a guarantee).";
+
         if (simpleCards) {
             simpleCards.innerHTML = `
                 <div class="empty-state">
-                    <i class="fa-solid fa-circle-check" style="color: var(--color-clean); font-size: 2rem;"></i>
-                    <p style="margin-top: 8px;"><strong>No known indicators found.</strong> Nothing suspicious was spotted in code checks or sandbox detonation (not a guarantee).</p>
+                    <svg class="empty-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                        <path d="M32 8L12 16v14c0 13.5 8.5 23.2 20 26 11.5-2.8 20-12.5 20-26V16L32 8z" stroke="currentColor" stroke-width="2.5" opacity="0.4"/>
+                        <path d="M23 32l6 6 12-13" stroke="var(--status-safe)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <p>${emptyMessage}</p>
                 </div>
             `;
         }
         if (techTbody) {
             techTbody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-4);">No findings recorded. No known indicators found in static AST or sandbox checks.</td>
+                    <td colspan="6" style="text-align: center; padding: var(--space-6);">
+                        <div class="empty-state" style="padding: var(--space-3);">
+                            <svg class="empty-svg" style="width: 44px; height: 44px;" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                                <path d="M32 8L12 16v14c0 13.5 8.5 23.2 20 26 11.5-2.8 20-12.5 20-26V16L32 8z" stroke="currentColor" stroke-width="2.5" opacity="0.4"/>
+                                <path d="M23 32l6 6 12-13" stroke="var(--status-safe)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <p>${isFilteredEmpty ? "No matching findings for current filter." : "No findings recorded in AST or sandbox checks."}</p>
+                        </div>
+                    </td>
                 </tr>
             `;
         }
+        window._lastRenderedFindings = [];
         return;
     }
 
@@ -1111,6 +1267,10 @@ function renderFindingsViews(findings) {
 
             const card = document.createElement("div");
             card.className = "finding-card";
+            card.setAttribute("role", "button");
+            card.setAttribute("tabindex", "0");
+            card.setAttribute("onclick", `openFindingDetailSheet(${idx})`);
+            card.setAttribute("onkeydown", `if(event.key==='Enter'||event.key===' '){event.preventDefault();openFindingDetailSheet(${idx});}`);
 
             let badgeClass = "badge-medium";
             if (severity === "CRITICAL") badgeClass = "badge-critical";
@@ -1130,7 +1290,7 @@ function renderFindingsViews(findings) {
                 ${aiNoteHtml}
                 <div class="finding-meta-row">
                     <span class="rule-id-secondary">Rule: ${escapeHtml(ruleId)}</span>
-                    ${f.line ? `<span>Line ${escapeHtml(f.line)}</span>` : ""}
+                    <span>${f.line ? `Line ${escapeHtml(f.line)} &bull; ` : ""}Tap for details &rarr;</span>
                 </div>
             `;
             simpleCards.appendChild(card);
@@ -1139,10 +1299,10 @@ function renderFindingsViews(findings) {
         if (findings.length > 3) {
             const moreNote = document.createElement("p");
             moreNote.className = "text-muted";
-            moreNote.style.fontSize = "0.82rem";
+            moreNote.style.fontSize = "0.86rem";
             moreNote.style.textAlign = "center";
             moreNote.style.marginTop = "var(--space-2)";
-            moreNote.innerHTML = `+ ${findings.length - 3} more finding(s). Switch to <strong>Technical View</strong> in the top bar to inspect all findings.`;
+            moreNote.innerHTML = `+ ${findings.length - 3} more finding(s). Switch to <strong>Technical</strong> above to inspect every row.`;
             simpleCards.appendChild(moreNote);
         }
     }
@@ -1179,16 +1339,21 @@ function renderFindingsViews(findings) {
                     </a>
                 </td>
                 <td>
-                    <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="openAiFixModal(${idx})" title="Generate automated security remediation">
-                        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> AI Fix
-                    </button>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" class="btn-secondary" style="font-size: 0.76rem; min-height: 32px; padding: 4px 10px;" onclick="openFindingDetailSheet(${idx})" title="Open detailed snippet sheet">
+                            Inspect
+                        </button>
+                        <button type="button" class="btn-secondary" style="font-size: 0.76rem; min-height: 32px; padding: 4px 10px;" onclick="openAiFixModal(${idx})" title="Suggest automated fix">
+                            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Fix
+                        </button>
+                    </div>
                 </td>
             `;
             techTbody.appendChild(tr);
         });
     }
 
-    // Cache findings for AI Fix modal
+    // Cache filtered findings for detail sheet & AI Fix modal
     window._lastRenderedFindings = findings;
 }
 
@@ -1257,9 +1422,21 @@ async function loadHistoryData() {
     }
 }
 
+function setHistoryVerdictFilter(verdict) {
+    appState.historyVerdictFilter = verdict || "ALL";
+    const hiddenInput = document.getElementById("history-verdict-filter");
+    if (hiddenInput) hiddenInput.value = appState.historyVerdictFilter;
+    document.querySelectorAll("#history-filter-control .segment-btn").forEach(btn => {
+        const match = btn.getAttribute("data-verdict") === appState.historyVerdictFilter;
+        btn.classList.toggle("active", match);
+        btn.setAttribute("aria-checked", match ? "true" : "false");
+    });
+    filterHistoryTable();
+}
+
 function filterHistoryTable() {
     const searchVal = (document.getElementById("history-search-input")?.value || "").toLowerCase().trim();
-    const verdictFilter = document.getElementById("history-verdict-filter")?.value || "ALL";
+    const verdictFilter = appState.historyVerdictFilter || document.getElementById("history-verdict-filter")?.value || "ALL";
 
     const filtered = appState.historyData.filter(item => {
         const pkgName = item.package_name || item.target_file || "";
@@ -1267,7 +1444,10 @@ function filterHistoryTable() {
             String(item.id).toLowerCase().includes(searchVal) ||
             String(pkgName).toLowerCase().includes(searchVal);
 
-        const matchesVerdict = verdictFilter === "ALL" || item.verdict === verdictFilter;
+        let matchesVerdict = verdictFilter === "ALL" || item.verdict === verdictFilter;
+        if (verdictFilter === "SUSPICIOUS" && item.verdict === "INCONCLUSIVE") {
+            matchesVerdict = true;
+        }
 
         return matchesSearch && matchesVerdict;
     });
@@ -1284,9 +1464,12 @@ function renderHistoryTable(records) {
             <tr>
                 <td colspan="6" style="text-align: center; padding: var(--space-6);">
                     <div class="empty-state">
-                        <i class="fa-solid fa-clock-rotate-left" style="font-size: 1.8rem; color: var(--text-muted);"></i>
-                        <p style="margin: 8px 0;">No scan records found in the audit ledger.</p>
-                        <button type="button" class="btn-primary" onclick="navigateTo('scan')" style="margin-top: 4px;">Run your first scan</button>
+                        <svg class="empty-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                            <circle cx="32" cy="32" r="22" stroke="currentColor" stroke-width="2.5" opacity="0.35"/>
+                            <path d="M32 20v13l8 5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <p>No scan records found matching your filter.</p>
+                        <button type="button" class="btn-primary" onclick="navigateTo('scan')" style="margin-top: 4px;">Run a safety check</button>
                     </div>
                 </td>
             </tr>
@@ -1618,6 +1801,11 @@ window.exportReport = exportReport;
 window.copyCliCommand = copyCliCommand;
 window.loadHistoryData = loadHistoryData;
 window.filterHistoryTable = filterHistoryTable;
+window.setHistoryVerdictFilter = setHistoryVerdictFilter;
+window.setSeverityFilter = setSeverityFilter;
+window.openFindingDetailSheet = openFindingDetailSheet;
+window.showScanError = showScanError;
+window.hideScanError = hideScanError;
 window.viewScanDetails = viewScanDetails;
 window.openAiFixModal = openAiFixModal;
 window.toggleTerminalAutoScroll = toggleTerminalAutoScroll;

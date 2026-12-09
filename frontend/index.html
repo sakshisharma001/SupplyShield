@@ -3,26 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SupplyShield — Autonomous Software Supply-Chain Security Engine</title>
-  <meta name="description" content="Production-grade autonomous software supply-chain security audit and detonation engine. Scan Python packages before installation.">
+  <title>SupplyShield — Python Package Safety Scanner</title>
+  <meta name="description" content="Scan Python code and package files for hidden threats before installation.">
 
-  <!-- Inter & JetBrains Mono Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-
-  <!-- FontAwesome Icons -->
+  <!-- Icon Glyphs (paired with text labels and inline SVG illustrations) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <!-- Custom Stylesheet -->
+  <!-- Design System Variables & Plain CSS Stylesheet -->
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="light-theme">
+<body>
 
-  <div class="app-container">
-
-    <!-- ── Top Navigation Bar ─────────────────────────────────────────────── -->
-    <header class="top-navbar" role="banner">
+  <!-- ── Sticky Translucent Navigation Bar ────────────────────────────────── -->
+  <header class="top-navbar" role="banner">
+    <div class="navbar-inner">
       <div class="brand-section">
         <div class="brand-logo-icon" aria-hidden="true">
           <i class="fa-solid fa-shield-halved"></i>
@@ -33,10 +28,10 @@
         </div>
       </div>
 
-      <!-- Navigation Tabs -->
+      <!-- Segmented Page Navigation -->
       <nav class="nav-links" role="navigation" aria-label="Main navigation">
         <button type="button" class="nav-link-btn active" id="nav-scan-btn" onclick="navigateTo('scan')" aria-current="page">
-          <i class="fa-solid fa-radar" aria-hidden="true"></i> Scan
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Scan
         </button>
         <button type="button" class="nav-link-btn" id="nav-history-btn" onclick="navigateTo('history')">
           <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> History
@@ -46,40 +41,50 @@
         </button>
       </nav>
 
-      <!-- Nav Controls (Right side) -->
+      <!-- Right Controls -->
       <div class="nav-controls">
-        <!-- Simple vs Technical View Toggle -->
+        <!-- Simple vs Technical Segmented Toggle -->
         <div class="view-mode-toggle" role="radiogroup" aria-label="View mode">
-          <button type="button" class="view-mode-btn active" id="btn-view-simple" onclick="setViewMode('simple')" role="radio" aria-checked="true" title="Beginner-friendly summary view">Simple</button>
-          <button type="button" class="view-mode-btn" id="btn-view-technical" onclick="setViewMode('technical')" role="radio" aria-checked="false" title="Full SOC details, MITRE codes, and telemetry">Technical</button>
+          <button type="button" class="view-mode-btn active" id="btn-view-simple" onclick="setViewMode('simple')" role="radio" aria-checked="true" title="Plain-English summary view">Simple</button>
+          <button type="button" class="view-mode-btn" id="btn-view-technical" onclick="setViewMode('technical')" role="radio" aria-checked="false" title="Detailed rules, MITRE codes, and logs">Technical</button>
         </div>
 
-        <!-- API Health Indicator -->
-        <div class="status-pill" id="backend-status-pill" title="Gateway API connection status">
-          <span class="status-dot" id="status-dot"></span>
+        <!-- Status Pill (Dot + Text Label Always) -->
+        <div class="status-pill" id="backend-status-pill" title="Backend scanner connection status">
+          <span class="status-dot safe" id="status-dot" aria-hidden="true"></span>
           <span id="status-text">Online</span>
         </div>
 
-        <!-- Settings Button -->
-        <button type="button" class="icon-action-btn" id="btn-open-settings" onclick="openModal('settings-modal')" title="API Settings &amp; Authentication" aria-label="Settings">
+        <button type="button" class="icon-action-btn" id="btn-open-settings" onclick="openModal('settings-modal')" title="API Settings &amp; Key" aria-label="API Settings">
           <i class="fa-solid fa-gear" aria-hidden="true"></i>
         </button>
 
-        <!-- Help / Tour Button -->
-        <button type="button" class="icon-action-btn" id="btn-open-tour" onclick="startTour()" title="First-time Guided Tour" aria-label="Help and guided tour">
+        <button type="button" class="icon-action-btn" id="btn-open-tour" onclick="startTour()" title="Quick Walkthrough" aria-label="Help and walkthrough">
           <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
         </button>
 
-        <!-- Theme Toggle -->
-        <button type="button" class="icon-action-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle Dark/Light theme" aria-label="Toggle theme">
-          <i class="fa-solid fa-moon" id="theme-icon" aria-hidden="true"></i>
+        <button type="button" class="icon-action-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Switch Light or Dark Theme" aria-label="Switch Light or Dark Theme">
+          <i class="fa-solid fa-circle-half-stroke" id="theme-icon" aria-hidden="true"></i>
         </button>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <!-- ── Error / Offline Banner ─────────────────────────────────────────── -->
-    <div id="offline-banner" class="alert-banner danger hidden" role="alert">
-      <span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>Gateway Unreachable:</strong> Start the backend server with <code>uvicorn main:app --reload</code>, then click Retry.</span>
+  <div class="app-container">
+
+    <!-- ── Gateway Offline Banner (Inline SVG Illustration) ───────────────── -->
+    <div id="offline-banner" class="alert-banner hidden" role="alert">
+      <div class="error-illustration-row">
+        <svg class="empty-svg" style="width: 36px; height: 36px; color: var(--status-suspicious);" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="2.5" opacity="0.25"/>
+          <path d="M24 14v13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="24" cy="33.5" r="2" fill="currentColor"/>
+        </svg>
+        <div>
+          <div class="error-title">Scanner Backend Offline</div>
+          <div class="error-desc">Start the server with <code>python backend/main.py</code> or <code>uvicorn main:app --reload</code>, then tap Retry.</div>
+        </div>
+      </div>
       <button type="button" class="btn-secondary" onclick="checkBackendHealth()">Retry</button>
     </div>
 
@@ -91,43 +96,41 @@
            ==================================================================== -->
       <div id="view-scan" class="page-view">
 
-        <!-- Beginner-Friendly Hero Section (Zero-Jargon Welcome) -->
+        <!-- Calm Welcome Hero -->
         <section class="beginner-hero" id="beginner-hero-strip" aria-label="How SupplyShield Works">
-          <div class="hero-eyebrow"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Safe Install Assistant &bull; No Coding Skills Needed</div>
+          <div class="hero-eyebrow"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Package Safety Check &bull; Plain-English Results</div>
           <h1 class="hero-main-title">Check if Python code is safe before running it.</h1>
-          <p class="hero-subtitle">New to coding? Simply pick an example below (or drop a <code>.py</code> file) and click <strong>Check Safety Now</strong>. SupplyShield explains any danger in plain English.</p>
+          <p class="hero-subtitle">Pick a sample below, paste Python code, or drop a <code>.py</code> file and click <strong>Check Safety Now</strong>. Findings are explained clearly with concrete next steps.</p>
 
-          <!-- 3-Step How It Works Strip -->
           <div class="how-it-works-strip">
             <div class="step-card">
               <div class="step-number" aria-hidden="true">1</div>
               <div class="step-content">
-                <h4>Pick a sample or upload</h4>
-                <p>Tap one of the quick buttons below, paste code, or upload a <code>.py</code> file.</p>
+                <h4>Choose code or a file</h4>
+                <p>Use an example button below, paste code, or upload a <code>.py</code> file.</p>
               </div>
             </div>
             <div class="step-card">
               <div class="step-number" aria-hidden="true">2</div>
               <div class="step-content">
-                <h4>Check inside safe room</h4>
-                <p>We read the code and test it in an isolated sandbox with fake decoy secrets.</p>
+                <h4>Inspect &amp; sandbox check</h4>
+                <p>Reads code structure and checks behavior in an isolated sandbox.</p>
               </div>
             </div>
             <div class="step-card">
               <div class="step-number" aria-hidden="true">3</div>
               <div class="step-content">
-                <h4>Get a clear traffic-light answer</h4>
-                <p>Green = Safe, Yellow = Review first, Red = Do not install.</p>
+                <h4>Clear verdict &amp; action</h4>
+                <p>Green means Safe, Orange means Review first, Red means Do not install.</p>
               </div>
             </div>
           </div>
 
           <div class="why-matters-text">
             <i class="fa-solid fa-lightbulb" style="color: var(--color-accent);" aria-hidden="true"></i>
-            <span><strong>Quick tip for beginners:</strong> Try tapping <em>Check a Safe Example</em> or <em>Test a Virus Example</em>, then press the blue <strong>Check Safety Now</strong> button!</span>
+            <span><strong>Quick start:</strong> Try tapping <em>Check a Safe Example</em> or <em>Test a Virus Example</em>, then press <strong>Check Safety Now</strong>.</span>
           </div>
 
-          <!-- Quick Try Preset CTAs -->
           <div class="hero-cta-group">
             <button type="button" class="btn-sample-safe" onclick="loadPresetSample('safe')">
               <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Check a Safe Example
@@ -144,19 +147,18 @@
           </div>
         </section>
 
-        <!-- Scanner & Telemetry Grid -->
+        <!-- Two-Column Workspace -->
         <div class="scanner-grid">
-          
-          <!-- Left Column: Input Panel -->
+
+          <!-- Left Column: Code / File Input -->
           <section class="panel-container" aria-label="Package Input">
             <div class="panel-header-row">
               <h2 class="panel-header-title">
                 <i class="fa-solid fa-code" aria-hidden="true"></i> Source Code Input
               </h2>
-              <span id="char-limit-indicator" class="text-muted" style="font-size: 0.78rem;">Max 200,000 chars</span>
+              <span id="char-limit-indicator" class="text-muted" style="font-size: 0.8rem;">Max 200,000 chars</span>
             </div>
 
-            <!-- Tabs: Paste Code vs Upload File -->
             <div class="input-tabs" role="tablist">
               <button type="button" class="tab-select-btn active" id="tab-btn-code" role="tab" aria-selected="true" onclick="switchInputTab('code')">
                 <i class="fa-solid fa-keyboard" aria-hidden="true"></i> Paste Code
@@ -166,11 +168,11 @@
               </button>
             </div>
 
-            <!-- Tab 1: Code Text Area -->
+            <!-- Tab 1: Paste Code -->
             <div id="tab-content-code">
               <div class="editor-box">
                 <div class="editor-toolbar">
-                  <span><span class="macos-dots" aria-hidden="true"><span class="macos-dot red"></span><span class="macos-dot yellow"></span><span class="macos-dot green"></span></span><i class="fa-brands fa-python" aria-hidden="true"></i> input_sample.py</span>
+                  <span><span class="window-dots" aria-hidden="true"><span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span></span><i class="fa-brands fa-python" aria-hidden="true"></i> input_sample.py</span>
                   <label for="sample-preset-select" class="sr-only">Choose example</label>
                   <select id="sample-preset-select" class="preset-dropdown" onchange="loadPresetFromDropdown(this.value)">
                     <option value="" disabled selected>More ready-made examples...</option>
@@ -183,7 +185,7 @@
                     <option value="cryptominer">Cryptominer Dropper</option>
                   </select>
                 </div>
-                <textarea id="code-input" class="code-textarea" spellcheck="false" placeholder="# Paste Python code here or click an example button above..." oninput="updateCharCount()" aria-label="Python source code input"></textarea>
+                <textarea id="code-input" class="code-textarea" spellcheck="false" placeholder="# Paste Python code here or pick an example above..." oninput="updateCharCount()" aria-label="Python source code input"></textarea>
                 <div class="char-counter" id="char-counter-text">0 / 200,000 characters</div>
               </div>
 
@@ -192,12 +194,12 @@
               </button>
             </div>
 
-            <!-- Tab 2: Upload File Area -->
+            <!-- Tab 2: Upload File -->
             <div id="tab-content-file" class="hidden">
               <div class="file-dropzone" id="file-dropzone" onclick="document.getElementById('file-upload-input').click()" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleFileDrop(event)">
                 <div class="dropzone-icon"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></div>
-                <p><strong>Click to browse</strong> or drag and drop a <code>.py</code> file</p>
-                <span class="text-muted" style="font-size: 0.78rem;">Maximum file size: 512 KB</span>
+                <p><strong>Click to choose a file</strong> or drag and drop a <code>.py</code> file</p>
+                <span class="text-muted" style="font-size: 0.82rem;">Maximum file size: 512 KB</span>
                 <input type="file" id="file-upload-input" accept=".py" style="display: none;" onchange="handleFilePicked(event)">
                 <div id="selected-file-badge" class="badge-tag badge-slsa hidden" style="margin-top: 12px;"></div>
               </div>
@@ -208,44 +210,44 @@
             </div>
           </section>
 
-          <!-- Right Column: Real-Time Assessment & Stepper -->
+          <!-- Right Column: Results & Assessment -->
           <section class="panel-container" aria-label="Analysis Results">
             <div class="panel-header-row">
               <h2 class="panel-header-title">
-                <i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Threat Assessment
+                <i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Safety Assessment
               </h2>
-              <span id="scan-wait-estimate" class="text-muted" style="font-size: 0.78rem;">Max timeout: 10s</span>
+              <span id="scan-wait-estimate" class="text-muted" style="font-size: 0.8rem;">Max timeout: 10s</span>
             </div>
 
-            <!-- 3-Stage Pipeline Stepper -->
-            <div class="stepper-container" id="pipeline-stepper" aria-label="Scanning Stepper">
+            <!-- Animated 3-Stage Stepper -->
+            <div class="stepper-container" id="pipeline-stepper" aria-label="Scanning progress steps">
               <div class="step-node" id="step-node-ast">
                 <span class="step-indicator-circle">1</span>
                 <div>
-                  <strong>Reading the code</strong>
-                  <span class="text-muted" style="display: block; font-size: 0.7rem;">AST Static Parsing</span>
+                  <strong>Reading code</strong>
+                  <span class="text-muted" style="display: block; font-size: 0.74rem;">Static AST Check</span>
                 </div>
               </div>
               <div class="step-node" id="step-node-sandbox">
                 <span class="step-indicator-circle">2</span>
                 <div>
-                  <strong>Running in safe room</strong>
-                  <span class="text-muted" style="display: block; font-size: 0.7rem;">Dynamic Detonation</span>
+                  <strong>Safe room test</strong>
+                  <span class="text-muted" style="display: block; font-size: 0.74rem;">Sandbox Detonation</span>
                 </div>
               </div>
               <div class="step-node" id="step-node-score">
                 <span class="step-indicator-circle">3</span>
                 <div>
-                  <strong>Calculating risk</strong>
-                  <span class="text-muted" style="display: block; font-size: 0.7rem;">Risk Assessment</span>
+                  <strong>Final risk score</strong>
+                  <span class="text-muted" style="display: block; font-size: 0.74rem;">Risk Assessment</span>
                 </div>
               </div>
             </div>
 
             <!-- Verdict Banner -->
             <div class="verdict-banner clean" id="verdict-banner-box">
-              <div style="font-size: 1.5rem;" id="verdict-banner-icon" aria-hidden="true">
-                <i class="fa-solid fa-circle-check" style="color: var(--color-clean);"></i>
+              <div style="font-size: 1.45rem;" id="verdict-banner-icon" aria-hidden="true">
+                <i class="fa-solid fa-circle-check" style="color: var(--status-safe);"></i>
               </div>
               <div>
                 <div class="verdict-human-sentence" id="verdict-human-sentence">Ready to check. Pick an example or paste code, then click Check Safety Now.</div>
@@ -254,9 +256,25 @@
                   <span class="badge-tag" id="verdict-plain-badge">Awaiting code</span>
                   <span class="badge-tag hidden" id="isolation-mode-badge"></span>
                   <span class="badge-tag badge-slsa" id="slsa-tier-badge">SLSA-inspired heuristic</span>
-                  <span class="text-muted" style="font-size: 0.75rem;" id="scan-duration-badge">Duration: --</span>
+                  <span class="text-muted" style="font-size: 0.78rem;" id="scan-duration-badge">Duration: --</span>
                 </div>
               </div>
+            </div>
+
+            <!-- Friendly Inline Error State (shown on request failure) -->
+            <div id="scan-error-box" class="inline-error-card hidden" role="alert">
+              <div class="error-illustration-row">
+                <svg class="empty-svg" style="width: 38px; height: 38px; color: var(--status-suspicious); flex-shrink: 0;" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                  <rect x="6" y="10" width="36" height="28" rx="6" stroke="currentColor" stroke-width="2.4" opacity="0.35"/>
+                  <path d="M24 18v8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+                  <circle cx="24" cy="31" r="1.8" fill="currentColor"/>
+                </svg>
+                <div>
+                  <div class="error-title" id="scan-error-title">Could not finish safety check</div>
+                  <div class="error-desc" id="scan-error-desc">Please verify the backend is running and try again.</div>
+                </div>
+              </div>
+              <button type="button" class="btn-secondary" onclick="hideScanError()">Dismiss</button>
             </div>
 
             <!-- Risk Gauge & Metric Breakdown -->
@@ -271,18 +289,18 @@
                   <span class="text-muted">/100</span>
                 </div>
                 <div class="gauge-legend">
-                  <span><strong>0–29:</strong> Low risk (Safe)</span>
-                  <span><strong>30–69:</strong> Medium risk (Suspicious)</span>
-                  <span><strong>70–100:</strong> High risk (Dangerous)</span>
+                  <span><strong>0–29:</strong> Safe</span>
+                  <span><strong>30–69:</strong> Warning (Review)</span>
+                  <span><strong>70–100:</strong> Suspicious / Critical</span>
                 </div>
               </div>
             </div>
 
-            <!-- "What Should I Do?" Box -->
+            <!-- Action Box -->
             <div class="action-box" id="action-guidance-box">
               <h5><i class="fa-solid fa-list-check" aria-hidden="true"></i> What should I do?</h5>
               <ul id="action-steps-list">
-                <li>Paste code or pick a sample above to evaluate package safety.</li>
+                <li>Paste code or pick a sample above to check package safety.</li>
               </ul>
             </div>
 
@@ -293,34 +311,56 @@
         <section class="panel-container" id="findings-section" aria-label="Detected Findings">
           <div class="panel-header-row">
             <h2 class="panel-header-title">
-              <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Detected Security Findings
+              <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Detected Findings
               <span id="findings-count-pill" class="badge-tag badge-slsa" style="margin-left: 8px;">0 findings</span>
             </h2>
 
-            <!-- Export Buttons -->
             <div style="display: flex; gap: var(--space-2); flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" onclick="exportReport('html')" id="btn-export-html" disabled title="Download print-ready HTML audit report">
+              <button type="button" class="btn-secondary" onclick="exportReport('html')" id="btn-export-html" disabled title="Download print-ready HTML report">
                 <i class="fa-solid fa-file-code" aria-hidden="true"></i> HTML Report
               </button>
-              <button type="button" class="btn-secondary" onclick="exportReport('json')" id="btn-export-json" disabled title="Download CI/CD JSON report">
+              <button type="button" class="btn-secondary" onclick="exportReport('json')" id="btn-export-json" disabled title="Download JSON report">
                 <i class="fa-solid fa-file-lines" aria-hidden="true"></i> JSON
               </button>
-              <button type="button" class="btn-secondary" onclick="copyCliCommand()" id="btn-copy-cli" title="Copy CLI scan command">
+              <button type="button" class="btn-secondary" onclick="copyCliCommand()" id="btn-copy-cli" title="Copy CLI command">
                 <i class="fa-solid fa-terminal" aria-hidden="true"></i> Copy CLI
               </button>
             </div>
           </div>
 
+          <!-- Segmented Control Severity Filter -->
+          <div class="filter-toolbar">
+            <div class="segmented-control" id="severity-filter-control" role="radiogroup" aria-label="Filter findings by severity">
+              <button type="button" class="segment-btn active" data-severity="ALL" role="radio" aria-checked="true" onclick="setSeverityFilter('ALL')">All</button>
+              <button type="button" class="segment-btn" data-severity="CRITICAL" role="radio" aria-checked="false" onclick="setSeverityFilter('CRITICAL')">
+                <span class="status-dot suspicious" aria-hidden="true"></span> Critical
+              </button>
+              <button type="button" class="segment-btn" data-severity="WARNING" role="radio" aria-checked="false" onclick="setSeverityFilter('WARNING')">
+                <span class="status-dot warning" aria-hidden="true"></span> High / Med
+              </button>
+              <button type="button" class="segment-btn" data-severity="LOW" role="radio" aria-checked="false" onclick="setSeverityFilter('LOW')">
+                <span class="status-dot safe" aria-hidden="true"></span> Low
+              </button>
+            </div>
+            <span class="text-muted" style="font-size: 0.8rem;">Tap any finding to inspect full code &amp; details</span>
+          </div>
+
           <!-- Simple View Container (Default) -->
           <div id="simple-view-findings">
             <div id="simple-cards-container">
-              <p class="text-muted" style="padding: var(--space-4); text-align: center;">No problems spotted yet.</p>
+              <div class="empty-state">
+                <svg class="empty-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M32 8L12 16v14c0 13.5 8.5 23.2 20 26 11.5-2.8 20-12.5 20-26V16L32 8z" stroke="currentColor" stroke-width="2.5" opacity="0.4"/>
+                  <path d="M23 32l6 6 12-13" stroke="var(--status-safe)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <p><strong>No findings yet.</strong> Pick an example or run a check to inspect code safety.</p>
+              </div>
             </div>
           </div>
 
-          <!-- Technical View Container (Hidden in Simple Mode) -->
+          <!-- Technical View Container -->
           <div id="technical-view-findings" class="hidden">
-            <div style="overflow-x: auto;">
+            <div class="table-card-container">
               <table class="findings-table" aria-label="Technical findings table">
                 <thead>
                   <tr>
@@ -334,16 +374,24 @@
                 </thead>
                 <tbody id="technical-findings-tbody">
                   <tr>
-                    <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-4);">No technical findings recorded yet.</td>
+                    <td colspan="6" style="text-align: center; padding: var(--space-6);">
+                      <div class="empty-state" style="padding: var(--space-4);">
+                        <svg class="empty-svg" style="width: 44px; height: 44px;" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                          <path d="M32 8L12 16v14c0 13.5 8.5 23.2 20 26 11.5-2.8 20-12.5 20-26V16L32 8z" stroke="currentColor" stroke-width="2.5" opacity="0.4"/>
+                          <path d="M23 32l6 6 12-13" stroke="var(--status-safe)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <p>No technical findings recorded yet.</p>
+                      </div>
+                    </td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
-            <!-- Live Telemetry Terminal Feed -->
+            <!-- Live Telemetry Console -->
             <div class="terminal-card">
               <div class="terminal-header-bar">
-                <span><i class="fa-solid fa-terminal" aria-hidden="true"></i> Live SOC Telemetry Terminal</span>
+                <span><i class="fa-solid fa-terminal" aria-hidden="true"></i> Live Telemetry Console</span>
                 <div class="terminal-actions">
                   <button type="button" class="term-btn" onclick="toggleTerminalAutoScroll()" id="btn-autoscroll">Auto-scroll: ON</button>
                   <button type="button" class="term-btn" onclick="copyTerminalLogs()">Copy</button>
@@ -351,7 +399,7 @@
                 </div>
               </div>
               <div class="terminal-log-area" id="terminal-logs-stream" role="log" aria-live="polite">
-                <div class="term-line-info">[SYSTEM] Gateway initialized. Ready for scan event telemetry...</div>
+                <div class="term-line-info">[SYSTEM] Scanner initialized and ready for telemetry...</div>
               </div>
             </div>
           </div>
@@ -366,25 +414,32 @@
         <section class="panel-container" aria-label="Scan History">
           <div class="panel-header-row">
             <h2 class="panel-header-title">
-              <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Persistent Scan Audit History
+              <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Scan Audit History
             </h2>
             <button type="button" class="btn-secondary" onclick="loadHistoryData()">
               <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh
             </button>
           </div>
 
-          <!-- History Filter Bar -->
+          <!-- Search + Segmented Verdict Filter -->
           <div class="history-filters">
-            <input type="text" id="history-search-input" class="input-filter" placeholder="Search by package name or ID..." oninput="filterHistoryTable()" aria-label="Search scan history">
-            <select id="history-verdict-filter" class="input-filter" onchange="filterHistoryTable()" aria-label="Filter by verdict">
-              <option value="ALL">All Verdicts</option>
-              <option value="CLEAN">Clean Only</option>
-              <option value="SUSPICIOUS">Suspicious Only</option>
-              <option value="CRITICAL_MALICIOUS">Dangerous Only</option>
-            </select>
+            <input type="text" id="history-search-input" class="input-filter" placeholder="Search by package name or ID..." oninput="filterHistoryTable()" aria-label="Search scan history" style="min-width: 240px;">
+            <input type="hidden" id="history-verdict-filter" value="ALL">
+            <div class="segmented-control" id="history-filter-control" role="radiogroup" aria-label="Filter scan history by verdict">
+              <button type="button" class="segment-btn active" data-verdict="ALL" role="radio" aria-checked="true" onclick="setHistoryVerdictFilter('ALL')">All</button>
+              <button type="button" class="segment-btn" data-verdict="CLEAN" role="radio" aria-checked="false" onclick="setHistoryVerdictFilter('CLEAN')">
+                <span class="status-dot safe" aria-hidden="true"></span> Safe
+              </button>
+              <button type="button" class="segment-btn" data-verdict="SUSPICIOUS" role="radio" aria-checked="false" onclick="setHistoryVerdictFilter('SUSPICIOUS')">
+                <span class="status-dot warning" aria-hidden="true"></span> Warning
+              </button>
+              <button type="button" class="segment-btn" data-verdict="CRITICAL_MALICIOUS" role="radio" aria-checked="false" onclick="setHistoryVerdictFilter('CRITICAL_MALICIOUS')">
+                <span class="status-dot suspicious" aria-hidden="true"></span> Suspicious
+              </button>
+            </div>
           </div>
 
-          <div style="overflow-x: auto;">
+          <div class="table-card-container">
             <table class="findings-table" aria-label="Historical scans">
               <thead>
                 <tr>
@@ -392,13 +447,13 @@
                   <th>Target Package</th>
                   <th>Risk Score</th>
                   <th>Verdict</th>
-                  <th>SLSA Tier</th>
+                  <th>Heuristic Tier</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody id="history-table-tbody">
                 <tr>
-                  <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-4);">Loading scan records...</td>
+                  <td colspan="6" class="text-muted" style="text-align: center; padding: var(--space-6);">Loading scan records...</td>
                 </tr>
               </tbody>
             </table>
@@ -417,26 +472,26 @@
             </h2>
           </div>
 
-          <p style="margin-bottom: var(--space-4);">
-            <strong>SupplyShield</strong> is a Python package safety scanner designed to help beginners and developers spot dependency confusion, malicious typosquats, and hidden backdoors before running <code>pip install</code>.
+          <p style="margin-bottom: var(--space-5);">
+            <strong>SupplyShield</strong> is a Python package safety scanner built to help developers and beginners inspect untrusted code for credential theft, hidden backdoors, and suspicious typosquats before installing it.
           </p>
 
-          <h3 style="margin: var(--space-4) 0 var(--space-2);">Security Jargon Glossary</h3>
-          <div id="glossary-items-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-6);">
+          <h3 style="margin: var(--space-4) 0 var(--space-3);">Plain-English Security Glossary</h3>
+          <div id="glossary-items-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6);">
             <!-- Populated from GLOSSARY dictionary -->
           </div>
 
-          <h3 style="margin: var(--space-4) 0 var(--space-2);">Architecture Overview</h3>
-          <p class="text-secondary" style="font-size: 0.88rem; margin-bottom: var(--space-4);">
-            Combines compiler-level AST static inspection, CPython PEP 578 runtime audit hooks, ephemeral Docker containers, and composite risk scoring with SLSA provenance tiers.
+          <h3 style="margin: var(--space-4) 0 var(--space-2);">How It Works Under the Hood</h3>
+          <p class="text-secondary" style="margin-bottom: var(--space-5);">
+            Combines compiler-level AST inspection, CPython PEP 578 audit hooks, isolated sandbox execution, and composite risk scoring mapped to MITRE ATT&amp;CK categories.
           </p>
 
           <div class="action-box">
-            <h5><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Documented Architectural Limitations</h5>
+            <h5><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Known Limitations</h5>
             <ul>
-              <li><strong>Weak Sandbox Fallback:</strong> In environments without Docker, host subprocess mode cannot isolate native C extensions or direct syscalls.</li>
-              <li><strong>Busy-Wait Logic Bombs:</strong> CPU-bound spinloops (<code>while time.time() &lt; t</code>) cannot be fast-forwarded and hit the 10-second watchdog SIGKILL.</li>
-              <li><strong>Compression Utilities:</strong> Legitimate packages using <code>gzip.decompress()</code> trigger baseline suspicion (Score: 40) to prevent unpacking blindspots.</li>
+              <li><strong>Host Fallback Mode:</strong> When Docker is absent and <code>SUPPLYSHIELD_ALLOW_WEAK_MODE=1</code> is enabled, host mode cannot isolate native C extensions or direct OS syscalls.</li>
+              <li><strong>CPU Spinloops:</strong> Tight busy-wait loops hit the watchdog timeout and return fail-closed <code>INCONCLUSIVE</code>.</li>
+              <li><strong>False Positives:</strong> Some legitimate libraries using <code>subprocess</code> or <code>exec</code> require manual inspection in Technical view.</li>
             </ul>
           </div>
         </section>
@@ -445,19 +500,19 @@
     </main>
 
     <!-- ── Settings Modal ─────────────────────────────────────────────────── -->
-    <div class="modal-overlay hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-overlay hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" onclick="if(event.target===this) closeModal('settings-modal')">
       <div class="modal-dialog">
         <div class="modal-header-bar">
           <h3 id="settings-modal-title"><i class="fa-solid fa-gear" aria-hidden="true"></i> API Settings &amp; Authentication</h3>
-          <button type="button" class="modal-close-btn" onclick="closeModal('settings-modal')" aria-label="Close modal">&times;</button>
+          <button type="button" class="modal-close-btn" onclick="closeModal('settings-modal')" aria-label="Close settings">&times;</button>
         </div>
         <div class="modal-body-content">
-          <p class="text-secondary" style="margin-bottom: var(--space-3); font-size: 0.84rem;">
-            If your SupplyShield gateway is secured with <code>SUPPLYSHIELD_API_KEY</code>, enter it below. The key is stored in <strong>sessionStorage only</strong> and is never saved to disk.
+          <p class="text-secondary" style="margin-bottom: var(--space-4); font-size: 0.9rem;">
+            If your scanner API uses <code>SUPPLYSHIELD_API_KEY</code>, enter it below. It stays in <strong>sessionStorage only</strong> during your browser tab session.
           </p>
-          <div style="margin-bottom: var(--space-4);">
-            <label for="api-key-input" style="display: block; font-weight: 600; font-size: 0.82rem; margin-bottom: 4px;">Gateway API Key</label>
-            <input type="password" id="api-key-input" class="input-filter" style="width: 100%;" placeholder="e.g. supplyshield-secret-token">
+          <div style="margin-bottom: var(--space-5);">
+            <label for="api-key-input" style="display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px;">Gateway API Key</label>
+            <input type="password" id="api-key-input" class="input-filter" style="width: 100%;" placeholder="Enter optional API key">
           </div>
           <div style="display: flex; justify-content: flex-end; gap: var(--space-2);">
             <button type="button" class="btn-secondary" onclick="closeModal('settings-modal')">Cancel</button>
@@ -467,77 +522,71 @@
       </div>
     </div>
 
-    <!-- ── Onboarding / Tour Modal ────────────────────────────────────────── -->
-    <div class="modal-overlay hidden" id="tour-modal" role="dialog" aria-modal="true" aria-labelledby="tour-modal-title">
+    <!-- ── Guided Tour Modal ──────────────────────────────────────────────── -->
+    <div class="modal-overlay hidden" id="tour-modal" role="dialog" aria-modal="true" aria-labelledby="tour-modal-title" onclick="if(event.target===this) closeModal('tour-modal')">
       <div class="modal-dialog">
         <div class="modal-header-bar">
-          <h3 id="tour-modal-title"><i class="fa-solid fa-compass" aria-hidden="true"></i> Welcome to SupplyShield</h3>
-          <button type="button" class="modal-close-btn" onclick="closeModal('tour-modal')" aria-label="Close tour">&times;</button>
+          <h3 id="tour-modal-title"><i class="fa-solid fa-compass" aria-hidden="true"></i> Quick Walkthrough</h3>
+          <button type="button" class="modal-close-btn" onclick="closeModal('tour-modal')" aria-label="Close walkthrough">&times;</button>
         </div>
-        <div class="modal-body-content" id="tour-step-content">
-          <!-- Populated dynamically by tour script -->
-        </div>
+        <div class="modal-body-content" id="tour-step-content"></div>
       </div>
     </div>
 
-    <!-- ── "What Is This?" Explainer Modal ────────────────────────────────── -->
-    <div class="modal-overlay hidden" id="explainer-modal" role="dialog" aria-modal="true" aria-labelledby="explainer-modal-title">
+    <!-- ── Explainer Modal ────────────────────────────────────────────────── -->
+    <div class="modal-overlay hidden" id="explainer-modal" role="dialog" aria-modal="true" aria-labelledby="explainer-modal-title" onclick="if(event.target===this) closeModal('explainer-modal')">
       <div class="modal-dialog">
         <div class="modal-header-bar">
           <h3 id="explainer-modal-title"><i class="fa-solid fa-circle-question" aria-hidden="true"></i> What is SupplyShield?</h3>
           <button type="button" class="modal-close-btn" onclick="closeModal('explainer-modal')" aria-label="Close modal">&times;</button>
         </div>
         <div class="modal-body-content">
-          <h4>The Problem: Software Supply-Chain Attacks</h4>
-          <p class="text-secondary" style="font-size: 0.84rem; margin: var(--space-2) 0 var(--space-4);">
-            When developers run <code>pip install library-name</code>, Python can run arbitrary code immediately during installation. Malicious actors publish typosquatted packages or backdoor existing libraries to steal AWS keys, deploy ransomware, or install reverse shells.
+          <h4 style="margin-bottom: 6px;">Why Package Checks Matter</h4>
+          <p class="text-secondary" style="font-size: 0.92rem; margin-bottom: var(--space-4);">
+            Installing untrusted packages can execute hidden setup code immediately. Attackers use look-alike package names or encoded payloads to steal credentials or open remote shells.
           </p>
 
-          <h4>How SupplyShield Protects You</h4>
-          <ol class="text-secondary" style="font-size: 0.84rem; padding-left: 20px; margin-bottom: var(--space-4);">
-            <li><strong>Compiler AST Analysis:</strong> Checks the code structure for hidden commands, Base64 unpacking, and Trojan Source character tricks.</li>
-            <li><strong>Isolated Room (Sandbox):</strong> Runs the code in an isolated environment with synthetic decoy keys and PEP 578 audit hooks to see if it tries to steal credentials or reach the internet.</li>
-            <li><strong>Composite Verdict:</strong> Combines findings into an actionable verdict: "Looks safe" or "Dangerous: do not install".</li>
+          <h4 style="margin-bottom: 6px;">Three Protective Checks</h4>
+          <ol class="text-secondary" style="font-size: 0.92rem; padding-left: 20px; margin-bottom: var(--space-5);">
+            <li><strong>Code Inspection:</strong> Finds disguised scripts, shell calls, and invisible Unicode character tricks.</li>
+            <li><strong>Safe Room Detonation:</strong> Runs code in an isolated container with decoy credentials to observe behavior safely.</li>
+            <li><strong>Plain Verdict:</strong> Gives clear advice ("Looks safe", "Needs a human review", or "Dangerous: do not install").</li>
           </ol>
-          <button type="button" class="btn-primary" onclick="closeModal('explainer-modal')" style="width: 100%;">Got it!</button>
+          <button type="button" class="btn-primary" onclick="closeModal('explainer-modal')" style="width: 100%;">Got it</button>
         </div>
       </div>
     </div>
 
-    <!-- ── AI Secure Fix Modal ────────────────────────────────────────────── -->
-    <div class="modal-overlay hidden" id="ai-fix-modal" role="dialog" aria-modal="true" aria-labelledby="ai-fix-title">
-      <div class="modal-dialog" style="max-width: 750px;">
+    <!-- ── Slide-In AI Remediation Sheet ──────────────────────────────────── -->
+    <div class="modal-overlay sheet-overlay hidden" id="ai-fix-modal" role="dialog" aria-modal="true" aria-labelledby="ai-fix-title" onclick="if(event.target===this) closeModal('ai-fix-modal')">
+      <div class="modal-dialog">
         <div class="modal-header-bar">
-          <h3 id="ai-fix-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Automated Security Remediation</h3>
-          <button type="button" class="modal-close-btn" onclick="closeModal('ai-fix-modal')" aria-label="Close modal">&times;</button>
+          <h3 id="ai-fix-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Suggested Secure Fix</h3>
+          <button type="button" class="modal-close-btn" onclick="closeModal('ai-fix-modal')" aria-label="Close remediation sheet">&times;</button>
         </div>
         <div class="modal-body-content" id="ai-fix-modal-body">
-          <p class="text-muted">Loading automated remediation...</p>
+          <p class="text-muted">Loading suggested fix...</p>
         </div>
       </div>
     </div>
 
-    <!-- ── Scan Details Report Modal ──────────────────────────────────────── -->
-    <div class="modal-overlay hidden" id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
-      <div class="modal-dialog" style="max-width: 800px;">
+    <!-- ── Slide-In Detail Panel / Report Sheet ───────────────────────────── -->
+    <div class="modal-overlay sheet-overlay hidden" id="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title" onclick="if(event.target===this) closeModal('report-modal')">
+      <div class="modal-dialog">
         <div class="modal-header-bar">
-          <h3 id="report-modal-title"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Scan Audit Inspection</h3>
-          <button type="button" class="modal-close-btn" onclick="closeModal('report-modal')" aria-label="Close modal">&times;</button>
+          <h3 id="report-modal-title"><i class="fa-solid fa-file-contract" aria-hidden="true"></i> Detailed Finding &amp; Report View</h3>
+          <button type="button" class="modal-close-btn" onclick="closeModal('report-modal')" aria-label="Close detail sheet">&times;</button>
         </div>
-        <div class="modal-body-content" id="modal-report-content">
-          <!-- Populated dynamically -->
-        </div>
+        <div class="modal-body-content" id="modal-report-content"></div>
       </div>
     </div>
 
-    <!-- ── Footer ─────────────────────────────────────────────────────────── -->
-    <footer style="margin-top: var(--space-8); padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); text-align: center; font-size: 0.78rem; color: var(--text-muted);">
-      SupplyShield v1.0.0 &bull; Built with FastAPI, AST Static Engine, Ephemeral Detonation &amp; PEP 578 Audit Hooks &bull; <a href="https://github.com/sakshisharma001/SupplyShield" target="_blank" rel="noopener" style="color: var(--color-accent); text-decoration: none;">GitHub Repository</a>
+    <footer style="margin-top: var(--space-8); padding: var(--space-5) 0; border-top: 1px solid var(--border-subtle); text-align: center; font-size: 0.84rem; color: var(--text-secondary);">
+      SupplyShield &bull; FastAPI, AST Inspection, Isolated Detonation &amp; PEP 578 Audit Hooks &bull; <a href="https://github.com/sakshisharma001/SupplyShield" target="_blank" rel="noopener" style="color: var(--color-accent); text-decoration: none; font-weight: 500;">GitHub Repository</a>
     </footer>
 
   </div>
 
-  <!-- JavaScript Controller -->
   <script src="app.js"></script>
 </body>
 </html>
