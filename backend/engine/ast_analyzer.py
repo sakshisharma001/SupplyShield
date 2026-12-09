@@ -17,6 +17,7 @@ Features:
 import ast
 import re
 import math
+import time
 import base64
 import zlib
 import codecs
@@ -74,6 +75,7 @@ LOGIC_BOMB_SLEEP_THRESHOLD = 30.0
 MAX_AST_NODES = 50_000
 MAX_TOTAL_DECODED_BYTES = 500_000
 MAX_RECURSION_DEPTH = 3
+MAX_AST_ANALYSIS_SECONDS = 3.0  # Per-file time budget for static AST traversal
 
 POPULAR_PYPI_PACKAGES = [
     "requests", "urllib3", "numpy", "pandas", "flask", "django",
@@ -222,11 +224,13 @@ class ASTSecurityVisitor(ast.NodeVisitor):
     constant expression evaluation, and context-sensitive risk scoring.
     """
 
-    def __init__(self, raw_lines: List[str], current_depth: int = 0, total_decoded_bytes: int = 0):
+    def __init__(self, raw_lines: List[str], current_depth: int = 0, total_decoded_bytes: int = 0, start_time: Optional[float] = None, time_budget: float = MAX_AST_ANALYSIS_SECONDS):
         self.raw_lines = raw_lines
         self.current_depth = current_depth
         self.total_decoded_bytes = total_decoded_bytes
         self.visited_nodes = 0
+        self.start_time = start_time if start_time is not None else time.monotonic()
+        self.time_budget = time_budget
         self.findings: List[Dict[str, Any]] = []
         self.dangerous_calls_count = 0
         self.obfuscated_strings_count = 0
@@ -235,8 +239,11 @@ class ASTSecurityVisitor(ast.NodeVisitor):
         self.aliases: Dict[str, str] = {}
 
     def visit(self, node: ast.AST):
-        """Bounded traversal enforcing MAX_AST_NODES DoS guard."""
+        """Bounded traversal enforcing MAX_AST_NODES and per-file time budget DoS guard."""
         self.visited_nodes += 1
+        if self.visited_nodes % 250 == 0:
+            if (time.monotonic() - self.start_time) > self.time_budget:
+                raise TimeoutError(f"AST static traversal exceeded per-file time budget of {self.time_budget:.1f}s")
         if self.visited_nodes > MAX_AST_NODES:
             self.findings.append({
                 "rule_id": "SEC-AST-LIMIT-NODES",
@@ -761,13 +768,15 @@ def analyze_source_ast(
     package_name: Optional[str] = None,
     custom_rules_path: Optional[str] = None,
     current_depth: int = 0,
-    total_decoded_bytes: int = 0
+    total_decoded_bytes: int = 0,
+    time_budget_seconds: float = MAX_AST_ANALYSIS_SECONDS
 ) -> Dict[str, Any]:
     """
     Main entrypoint for AST Static Analysis.
     Performs Trojan Source pre-scan with RTL tolerance, AST visitor traversal,
     combosquatting checks, DoS limits, and returns fail-closed assessments.
     """
+    start_time = time.monotonic()
     raw_lines = source_code.splitlines()
 
     # 1. Trojan Source (Bidi Overrides) Pre-Scan
@@ -902,10 +911,23 @@ def analyze_source_ast(
     visitor = ASTSecurityVisitor(
         raw_lines,
         current_depth=current_depth,
-        total_decoded_bytes=total_decoded_bytes
+        total_decoded_bytes=total_decoded_bytes,
+        start_time=start_time,
+        time_budget=time_budget_seconds
     )
     try:
         visitor.visit(tree)
+    except TimeoutError as e:
+        visitor.findings.append({
+            "rule_id": "SEC-ERR-TIMEOUT",
+            "severity": "HIGH",
+            "title": "AST Analysis Time Budget Exceeded",
+            "message": f"Static analysis exceeded per-file time budget of {time_budget_seconds:.1f}s. Fail-closed policy enforces INCONCLUSIVE verdict.",
+            "line": 1,
+            "snippet": "Static traversal halted due to algorithmic complexity / time budget",
+            "mitre_tag": "T1497 Virtualization/Sandbox Evasion",
+            "mitre_justification": "Malware utilizes algorithmic complexity or extreme obfuscation to induce parser timeouts."
+        })
     except RecursionError:
         visitor.findings.append({
             "rule_id": "SEC-ERR-RECURSION",
@@ -955,8 +977,13 @@ def analyze_source_ast(
 
     final_score = min(score, 100)
 
+    status = "SUCCESS"
+    if any(f.get("rule_id") == "SEC-ERR-TIMEOUT" for f in all_findings):
+        status = "TIMEOUT"
+        final_score = max(final_score, 50)
+
     return {
-        "status": "SUCCESS",
+        "status": status,
         "is_valid_syntax": True,
         "metrics": {
             "total_lines": len(raw_lines),

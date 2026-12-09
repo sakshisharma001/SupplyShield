@@ -156,3 +156,16 @@ def test_package_directory_scope_pth_and_binary(tmp_path):
     rule_ids = [f["rule_id"] for f in res["findings"]]
     assert "SEC-PKG-PTH" in rule_ids, "Should detect executable .pth import hook"
     assert "SEC-PKG-BIN" in rule_ids, "Should flag compiled binary inside sdist"
+
+
+def test_ast_time_budget_fails_closed():
+    """Verify that exceeding the AST per-file time budget fails closed with INCONCLUSIVE."""
+    # Generate 1000 assignments that take some visitation time
+    large_code = "\n".join([f"var_{i} = {i} * 2" for i in range(1000)])
+    # Setting an ultra-short time budget (e.g. 0.000001s) forces a timeout
+    res = analyze_source_ast(large_code, time_budget_seconds=0.000001)
+    findings = res.get("findings", [])
+    rule_ids = [f["rule_id"] for f in findings]
+    assert "SEC-ERR-TIMEOUT" in rule_ids
+    assert res.get("static_risk_score", 0) >= 40
+
